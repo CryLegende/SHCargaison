@@ -37,6 +37,7 @@ public final class SHCargaison extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        declarerPermissions();
         papi = getServer().getPluginManager().isPluginEnabled("PlaceholderAPI");
         try {
             for (String fichier : List.of("config.yml", "messages.yml")) {
@@ -263,6 +264,25 @@ public final class SHCargaison extends JavaPlugin {
     void sauverJoueurs() {
         if (ecritureJoueurs != null) {
             ecritureJoueurs.demander(joueurs::ecrire, e -> getLogger().warning("joueurs.yml n'a pas pu être écrit : " + e.getMessage()));
+        }
+    }
+
+    /**
+     * Les permissions de plugin.yml que le serveur ne connaît pas encore. Un chargement à chaud (PlugMan) ne les
+     * déclare pas, et une permission inconnue est refusée à tout joueur qui n'est pas op : sans elles, personne
+     * n'ouvre de caisse (Cargaison du 28 novembre 2026).
+     */
+    private void declarerPermissions() {
+        var pm = getServer().getPluginManager();
+        int n = 0;
+        for (org.bukkit.permissions.Permission p : getPluginMeta().getPermissions()) {
+            if (pm.getPermission(p.getName()) == null) {
+                pm.addPermission(p);
+                n++;
+            }
+        }
+        if (n > 0) {
+            getLogger().info(n + " permission(s) déclarée(s) au serveur, absentes après un chargement à chaud.");
         }
     }
 
