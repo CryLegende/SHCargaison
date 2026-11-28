@@ -40,6 +40,8 @@ final class Fabrique {
     private static final float LEVEE = 0.12f;
     /** Durée du saut d'ouverture, puis de la disparition, puis du repli du parachute, en ticks. */
     static final int DUREE_POP = 2, DUREE_FIN = 5, DUREE_REPLI = 8;
+    /** Hauteur d'une ligne d'étiquette (10 pixels de texte, à 1/40 de bloc) et l'écart entre le texte et le faisceau. */
+    private static final double LIGNE_TEXTE = 0.25, ECART_FAISCEAU = 0.15;
 
     /** Ce qu'un display envoie, fait une fois : son type, ses données, son objet, et les changements de ses poses. */
     private record Gabarit(Object type, List<?> donnees, List<?> objet, List<?> levee, List<?> repos, List<?> pop, List<?> fin,
@@ -271,6 +273,7 @@ final class Fabrique {
         r.etiquetteCourante = r.etiquetteDonnees;
         ids.add(r.etiquette);
 
+        r.departFaisceau = departFaisceau(c.sorte, nomLanceur);
         if (c.sorte.faisceau()) {
             poserFaisceau(r, c, monde, faisceauRare);
             ids.add(r.faisceau);
@@ -296,9 +299,22 @@ final class Fabrique {
         c.rendu.toutRetrait = pont.retrait(tous);
     }
 
+    /**
+     * La base du faisceau, juste au-dessus de l'étiquette de la caisse (la plus haute des deux pour une caisse rare :
+     * la sienne ou celle de l'ouverture). Parti du haut de la caisse, il traversait le texte et le cachait
+     * (Cargaison du 28 novembre 2026).
+     */
+    private double departFaisceau(Reglages.Sorte s, String nomLanceur) {
+        int n = lignes(s, nomLanceur).size();
+        if (s.ouverture() > 0) {
+            n = Math.max(n, textes.lignes("etiquette.ouverture", "joueur", "").size());
+        }
+        return reglages.ecran().hauteurTexte() + LIGNE_TEXTE * n + ECART_FAISCEAU;
+    }
+
     private void poserFaisceau(Caisse.Rendu r, Caisse c, World monde, Gabarit g) {
         r.faisceau = pont.nouvelId(monde);
-        r.faisceauAjout = pont.apparitionType(g.type, r.faisceau, uuid(), c.x, c.y + 1, c.z, 0f);
+        r.faisceauAjout = pont.apparitionType(g.type, r.faisceau, uuid(), c.x, c.y + r.departFaisceau, c.z, 0f);
         r.faisceauDonnees = pont.donnees(r.faisceau, g.donnees);
     }
 

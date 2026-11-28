@@ -79,9 +79,10 @@ final class Caisse {
         /** L'étiquette ; « etiquetteCourante » : ses données en ce moment (texte d'une ouverture rare compris). */
         int etiquette;
         Object etiquetteAjout, etiquetteDonnees, etiquetteCourante;
-        /** Le faisceau de lumière (rare ou révélée) ; -1 sans faisceau. */
+        /** Le faisceau de lumière (rare ou révélée) ; -1 sans faisceau. « departFaisceau » : sa base, au-dessus de l'étiquette. */
         int faisceau = -1;
         Object faisceauAjout, faisceauDonnees;
+        double departFaisceau = 1;
         /** La zone cliquable. */
         int zone;
         Object zoneAjout, zoneDonnees;
