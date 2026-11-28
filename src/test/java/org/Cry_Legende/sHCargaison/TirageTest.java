@@ -114,6 +114,20 @@ class TirageTest {
     }
 
     @Test
+    void unRemplacantNeDonneJamaisDeuxFoisLeMemeLot() {
+        // « titre » et « titre2 » se remplacent par « cle » pour qui a déjà le titre : une seule clé, même si « cle » sort aussi
+        Lot titre = new Lot("titre", 10, "", List.of(), List.of(), "tag.envoy", "cle", null, null, 0);
+        Lot titre2 = new Lot("titre2", 10, "", List.of(), List.of(), "tag.envoy", "cle", null, null, 1);
+        Lot cle = lot("cle", 10, 2);
+        List<Lot> lots = List.of(titre, titre2, cle);
+        for (int i = 0; i < 300; i++) {
+            List<Lot> t = Tirage.tirer(lots, parId(lots), 3, JOUR, "tag.envoy"::equals, new SplittableRandom(i));
+            assertEquals(1, t.size(), "la clé une seule fois");
+            assertEquals("cle", t.get(0).id());
+        }
+    }
+
+    @Test
     void plusDeLotsDemandesQueDisponibles() {
         List<Lot> lots = List.of(lot("a", 1, 0), lot("b", 0, 1));
         List<Lot> t = Tirage.tirer(lots, parId(lots), 4, JOUR, p -> false, new SplittableRandom(1));

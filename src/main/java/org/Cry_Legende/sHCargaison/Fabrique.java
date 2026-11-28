@@ -53,6 +53,8 @@ final class Fabrique {
     private final Map<String, Gabarit[]> corps = new HashMap<>();
     private final Gabarit[] parachuteServeur;
     private final Map<UUID, Gabarit[]> parachuteJoueur = new HashMap<>();
+    /** Les caisses d'une Cargaison de joueur dont le modèle a une « tete: lanceur » : par joueur et par sorte. */
+    private final Map<String, Gabarit[]> corpsJoueur = new HashMap<>();
     private final Map<String, Gabarit> etiquettes = new HashMap<>();
     private final Gabarit faisceauRare, faisceauRevelation, zone;
     /** Un texte modèle, pour écrire l'étiquette d'une caisse rare en cours d'ouverture. */
@@ -64,7 +66,7 @@ final class Fabrique {
         this.textes = textes;
         this.atelier = Bukkit.getWorlds().get(0);
         for (Reglages.Sorte s : reglages.sortes()) {
-            corps.put(s.id(), modele(s.modele(), s.ouverture()));
+            corps.put(s.id(), modele(s.modele(), s.ouverture(), null));
         }
         parachuteServeur = parachute(null);
         faisceauRare = faisceau(reglages.faisceauRare());
@@ -80,12 +82,22 @@ final class Fabrique {
 
     // ------------------------------------------------------------------ gabarits
 
-    private Gabarit[] modele(List<Reglages.Partie> parties, int ouverture) {
+    /**
+     * Les gabarits d'une sorte de caisse : sans « tete: lanceur » pour une Cargaison du serveur, avec le visage du joueur
+     * à sa place pour la sienne.
+     */
+    private Gabarit[] modele(List<Reglages.Partie> toutes, int ouverture, PlayerProfile lanceur) {
         Reglages.Ecran e = reglages.ecran();
+        List<Reglages.Partie> parties = new ArrayList<>(toutes.size());
+        for (Reglages.Partie p : toutes) {
+            if (!p.lanceur() || lanceur != null) {
+                parties.add(p);
+            }
+        }
         Gabarit[] g = new Gabarit[parties.size()];
         for (int i = 0; i < g.length; i++) {
             Reglages.Partie p = parties.get(i);
-            Affichage a = display(p, null);
+            Affichage a = display(p, lanceur);
             Display d = a.display();
             d.setTeleportDuration(reglages.chute().duree());
             d.setDisplayWidth(1.6f);
@@ -109,6 +121,21 @@ final class Fabrique {
             g[i] = new Gabarit(pont.type(a.handle), deux[0], deux[1], levee, repos, pop, fin, null);
         }
         return g;
+    }
+
+    /**
+     * Les gabarits du corps d'une caisse : ceux de la sorte, ou pour la Cargaison d'un joueur, faits une fois avec son
+     * visage si le modèle a une « tete: lanceur ». Une sorte inconnue (retirée par un rechargement) : une erreur.
+     */
+    private Gabarit[] gabaritsCorps(Reglages.Sorte s, PlayerProfile lanceur) {
+        Gabarit[] g = corps.get(s.id());
+        if (g == null) {
+            throw new IllegalStateException("sorte « " + s.id() + " » absente de config.yml");
+        }
+        if (lanceur == null || s.modele().stream().noneMatch(Reglages.Partie::lanceur)) {
+            return g;
+        }
+        return corpsJoueur.computeIfAbsent(lanceur.getId() + "|" + s.id(), k -> modele(s.modele(), s.ouverture(), lanceur));
     }
 
     /** Le parachute : celui du serveur (sans visage), ou celui d'un joueur (son visage à la place de « tete: lanceur »). */
@@ -188,7 +215,7 @@ final class Fabrique {
         Caisse.Rendu r = new Caisse.Rendu();
         List<Integer> ids = new ArrayList<>(12);
 
-        Gabarit[] gc = corps.get(c.sorte.id());
+        Gabarit[] gc = gabaritsCorps(c.sorte, lanceur);
         int n = gc.length;
         r.corps = new int[n];
         r.corpsHaut = new Object[n];

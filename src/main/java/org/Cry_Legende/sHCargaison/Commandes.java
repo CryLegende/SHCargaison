@@ -45,7 +45,15 @@ final class Commandes implements TabExecutor {
         }
         switch (sous) {
             case "start" -> start(sender, args);
-            case "stop" -> m.surFilPrincipal(() -> t.envoyer(sender, m.arreter(sender) ? "admin.stop" : "admin.rien"));
+            case "stop" -> m.surFilPrincipal(() -> {
+                String suite = m.nomAttente();
+                switch (m.arreter(sender)) {
+                    case ARRETEE -> t.envoyer(sender, "admin.stop");
+                    case ARRETEE_SUITE -> t.envoyer(sender, "admin.stop-suite", "nom", suite);
+                    case ATTENTE_ANNULEE -> t.envoyer(sender, "admin.attente-annulee", "nom", suite);
+                    case RIEN -> t.envoyer(sender, "admin.rien");
+                }
+            });
             case "edit" -> {
                 if (!(sender instanceof Player p)) {
                     t.envoyer(sender, "admin.joueur-seulement");

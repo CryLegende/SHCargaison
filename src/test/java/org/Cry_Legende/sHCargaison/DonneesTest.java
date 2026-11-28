@@ -88,4 +88,33 @@ class DonneesTest {
         assertEquals(new Joueurs.Fiche("Kurai4", 1, 0, 1, 0, 1), relu.fiche(b));
         assertEquals(Joueurs.Fiche.VIDE, relu.fiche(UUID.randomUUID()));
     }
+
+    @Test
+    void recompensesEnAttenteEtHistoriqueAllerRetour() throws Exception {
+        Joueurs j = new Joueurs();
+        UUID a = UUID.randomUUID();
+        j.historique = false;
+        j.caisse(a, "Nina", false);
+        // l'historique s'ajoute à ce qu'il a déjà ouvert
+        j.ajouterHistorique(a, 40);
+        j.ajouterAttente(a, new Joueurs.Attente("Double Cargaison", "37 caisses", List.of("shcrates givekey Nina ordinaire 1 physical",
+                "say \"quote\" et \\ barre")));
+        YamlConfiguration y = new YamlConfiguration();
+        y.loadFromString(j.ecrire());
+        Joueurs relu = Joueurs.lire(y);
+        assertEquals(41, relu.fiche(a).total());
+        assertEquals(false, relu.historique);
+        assertEquals(true, relu.aEnAttente(a));
+        List<Joueurs.Attente> l = relu.prendreAttente(a);
+        assertEquals(1, l.size());
+        assertEquals("Double Cargaison", l.get(0).evenement());
+        assertEquals("37 caisses", l.get(0).caisses());
+        assertEquals(List.of("shcrates givekey Nina ordinaire 1 physical", "say \"quote\" et \\ barre"), l.get(0).commandes());
+        assertEquals(false, relu.aEnAttente(a));
+        assertEquals(List.of(), relu.prendreAttente(a));
+        // un fichier d'avant (sans la clé) : l'historique est déjà repris
+        YamlConfiguration ancien = new YamlConfiguration();
+        ancien.loadFromString("joueurs: {}\n");
+        assertEquals(true, Joueurs.lire(ancien).historique);
+    }
 }

@@ -56,10 +56,11 @@ final class Tirage {
         for (Lot l : tires) {
             if (!l.saufPermission().isEmpty() && aLaPermission.test(l.saufPermission())) {
                 Lot remplacant = l.sinon().isEmpty() ? null : parId.get(l.sinon());
-                if (remplacant != null) {
+                // jamais deux fois le même lot : un remplaçant déjà tiré, ou déjà mis à la place d'un autre, n'est pas redonné
+                if (remplacant != null && !tires.contains(remplacant) && !donnes.contains(remplacant)) {
                     donnes.add(remplacant);
                 }
-            } else {
+            } else if (!donnes.contains(l)) {
                 donnes.add(l);
             }
         }

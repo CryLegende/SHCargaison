@@ -55,6 +55,8 @@ caisse:
   # Barre d'action : trop tôt après la caisse précédente ; une caisse rare qu'un autre ouvre déjà
   delai: "&7Encore &e{temps} &7avant une autre caisse"
   prise: "&e{joueur} &7ouvre déjà cette caisse"
+  # Barre d'action : il ouvre déjà une caisse rare, une seule à la fois
+  une-seule: "&7Vous ouvrez déjà une caisse"
 
 # Ouverture d'une caisse rare, dans la barre d'action
 rare:
@@ -149,6 +151,8 @@ admin:
   sans-emplacement: "&7&l« &c&lSH &8&l» &fAucun emplacement de caisse, posez-en avec &e[/shcargaison edit]&f."
   pas-assez: "&7&l« &6&lSH &8&l» &fPas assez de joueurs connectés, il en faut au moins &e{minimum}&f."
   stop: "&7&l« &a&lSH &8&l» &fCargaison arrêtée."
+  stop-suite: "&7&l« &a&lSH &8&l» &fCargaison arrêtée, la &e{nom} &fqui attendait part dans 5 secondes. &7Encore /shcargaison stop pour l'annuler."
+  attente-annulee: "&7&l« &a&lSH &8&l» &fLa &e{nom} &fqui attendait est annulée."
   rien: "&7&l« &6&lSH &8&l» &fAucune Cargaison en cours."
   type-inconnu: "&7&l« &c&lSH &8&l» &fType inconnu &e{type}&f, les types sont &e{types}&f."
   caisse-inconnue: "&7&l« &c&lSH &8&l» &fCaisse inconnue &e{caisse}&f, les caisses sont &e{caisses}&f."

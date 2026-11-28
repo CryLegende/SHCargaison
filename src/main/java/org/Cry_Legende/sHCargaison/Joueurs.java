@@ -29,13 +29,52 @@ final class Joueurs {
         static final Fiche VIDE = new Fiche("", 0, 0, 0, 0, 0);
     }
 
+    /**
+     * Une récompense de meilleur collecteur gagnée par un joueur parti avant la fin : elle part à sa prochaine connexion.
+     *
+     * @param evenement le nom de la Cargaison (fin.meilleur)
+     * @param caisses   ses caisses, déjà écrites (« 37 caisses »)
+     * @param commandes les commandes, pseudo déjà mis
+     */
+    record Attente(String evenement, String caisses, List<String> commandes) {
+    }
+
     private static final Pattern CARGAISON = Pattern.compile("\"cargaison\"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)");
 
     private final Map<UUID, Fiche> fiches = new ConcurrentHashMap<>();
+    private final Map<UUID, List<Attente>> attentes = new ConcurrentHashMap<>();
+    /** Faux tant que l'historique de SHDataPlaceholders n'a pas été repris (premier démarrage, ou arrêt avant la fin). */
+    volatile boolean historique = true;
 
     Fiche fiche(UUID id) {
         Fiche f = fiches.get(id);
         return f == null ? Fiche.VIDE : f;
+    }
+
+    /** Ajoute à son total les caisses de l'historique (un joueur qui en a déjà ouvert les garde). */
+    void ajouterHistorique(UUID id, int caisses) {
+        fiches.compute(id, (k, f) -> {
+            Fiche a = f == null ? Fiche.VIDE : f;
+            return new Fiche(a.nom(), a.total() + caisses, a.rares(), a.meilleure(), a.victoires(), a.participations());
+        });
+    }
+
+    void ajouterAttente(UUID id, Attente a) {
+        attentes.compute(id, (k, l) -> {
+            List<Attente> n = l == null ? new ArrayList<>() : new ArrayList<>(l);
+            n.add(a);
+            return List.copyOf(n);
+        });
+    }
+
+    boolean aEnAttente(UUID id) {
+        return attentes.containsKey(id);
+    }
+
+    /** Ses récompenses en attente, retirées de la liste ; vide s'il n'en a pas. */
+    List<Attente> prendreAttente(UUID id) {
+        List<Attente> l = attentes.remove(id);
+        return l == null ? List.of() : l;
     }
 
     int nombre() {
@@ -65,6 +104,26 @@ final class Joueurs {
 
     static Joueurs lire(YamlConfiguration f) {
         Joueurs j = new Joueurs();
+        j.historique = f.getBoolean("historique-repris", true);
+        ConfigurationSection a = f.getConfigurationSection("en-attente");
+        if (a != null) {
+            for (String cle : a.getKeys(false)) {
+                try {
+                    UUID id = UUID.fromString(cle);
+                    for (Map<?, ?> m : a.getMapList(cle)) {
+                        List<String> cmds = new ArrayList<>();
+                        if (m.get("commandes") instanceof List<?> l) {
+                            for (Object o : l) {
+                                cmds.add(String.valueOf(o));
+                            }
+                        }
+                        j.ajouterAttente(id, new Attente(String.valueOf(m.get("evenement")), String.valueOf(m.get("caisses")), List.copyOf(cmds)));
+                    }
+                } catch (IllegalArgumentException e) {
+                    // clé qui n'est pas un UUID : ignorée
+                }
+            }
+        }
         ConfigurationSection s = f.getConfigurationSection("joueurs");
         if (s == null) {
             return j;
@@ -92,6 +151,23 @@ final class Joueurs {
         liste.sort(Comparator.comparingInt((Map.Entry<UUID, Fiche> e) -> e.getValue().total()).reversed());
         StringBuilder sb = new StringBuilder(64 + liste.size() * 120);
         sb.append("# Statistiques de la Cargaison par joueur, écrites par le plugin.\n");
+        sb.append("# historique-repris : le compteur de SHDataPlaceholders a été ajouté aux totaux (sinon, refait au démarrage).\n");
+        sb.append("historique-repris: ").append(historique).append('\n');
+        if (!attentes.isEmpty()) {
+            // les récompenses de meilleur collecteur de joueurs partis avant la fin, données à leur prochaine connexion
+            sb.append("en-attente:\n");
+            for (Map.Entry<UUID, List<Attente>> e : attentes.entrySet()) {
+                sb.append("  ").append(e.getKey()).append(":\n");
+                for (Attente a : e.getValue()) {
+                    sb.append("    - evenement: ").append(guillemets(a.evenement())).append('\n');
+                    sb.append("      caisses: ").append(guillemets(a.caisses())).append('\n');
+                    sb.append("      commandes:\n");
+                    for (String c : a.commandes()) {
+                        sb.append("        - ").append(guillemets(c)).append('\n');
+                    }
+                }
+            }
+        }
         if (liste.isEmpty()) {
             sb.append("joueurs: {}\n");
             return sb.toString();
@@ -108,6 +184,11 @@ final class Joueurs {
             sb.append("    participations: ").append(f.participations()).append('\n');
         }
         return sb.toString();
+    }
+
+    /** Une chaîne YAML entre guillemets doubles, avec ses « \ » et « " » échappés. */
+    private static String guillemets(String s) {
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     /**

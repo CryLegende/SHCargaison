@@ -1,7 +1,6 @@
 package org.Cry_Legende.sHCargaison;
 
 import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -59,8 +58,14 @@ public final class SHCargaison extends JavaPlugin {
         }
         ecritureEmplacements = new Ecriture(new File(getDataFolder(), "emplacements.yml").toPath());
         ecritureJoueurs = new Ecriture(new File(getDataFolder(), "joueurs.yml").toPath());
-        if (!new File(getDataFolder(), "joueurs.yml").exists()) {
+        boolean premier = !new File(getDataFolder(), "joueurs.yml").exists();
+        if (premier) {
+            joueurs.historique = false;
+        }
+        if (!joueurs.historique) {
             reprendreHistorique();
+        }
+        if (premier) {
             // les commandes du premier démarrage, une fois les placeholders du plugin enregistrés
             List<String> premieres = reglages.premierDemarrage();
             if (!premieres.isEmpty()) {
@@ -125,6 +130,7 @@ public final class SHCargaison extends JavaPlugin {
     private void reprendreHistorique() {
         Path dossier = getDataFolder().toPath().resolveSibling("SHDataPlaceholders").resolve("userdata");
         if (!Files.isDirectory(dossier)) {
+            joueurs.historique = true;
             sauverJoueurs();
             return;
         }
@@ -149,17 +155,16 @@ public final class SHCargaison extends JavaPlugin {
             } catch (IOException e) {
                 getLogger().warning("Historique de SHDataPlaceholders illisible : " + e.getMessage());
             }
+            // sur le fil principal, sans lire le moindre fichier de joueur : le pseudo vient à sa prochaine caisse
             Bukkit.getScheduler().runTask(this, () -> {
-                int n = 0;
+                long caisses = 0;
                 for (Map.Entry<UUID, Integer> e : totaux.entrySet()) {
-                    if (joueurs.fiche(e.getKey()).total() == 0) {
-                        OfflinePlayer o = Bukkit.getOfflinePlayer(e.getKey());
-                        joueurs.poser(e.getKey(), new Joueurs.Fiche(o.getName() == null ? "" : o.getName(), e.getValue(), 0, 0, 0, 0));
-                        n++;
-                    }
+                    joueurs.ajouterHistorique(e.getKey(), e.getValue());
+                    caisses += e.getValue();
                 }
+                joueurs.historique = true;
                 sauverJoueurs();
-                getLogger().info("Historique repris de SHDataPlaceholders : " + n + " joueur(s).");
+                getLogger().info("Historique repris de SHDataPlaceholders : " + totaux.size() + " joueur(s), " + caisses + " caisse(s).");
             });
         });
     }
@@ -242,8 +247,6 @@ public final class SHCargaison extends JavaPlugin {
     void moteurOuServeur(Runnable r) {
         if (moteur != null) {
             moteur.surFilPrincipal(r);
-        } else if (Bukkit.isPrimaryThread()) {
-            r.run();
         } else {
             Bukkit.getScheduler().runTask(this, r);
         }

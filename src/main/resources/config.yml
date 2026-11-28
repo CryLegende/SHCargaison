@@ -78,7 +78,8 @@ monde: arene
 #   joueurs-minimum      Pas de Cargaison avec moins de joueurs connectés.
 #   titre                Titre à l'écran de tous les joueurs au départ de chaque vague.
 #   meilleur-collecteur  Commandes pour le joueur qui a ouvert le plus de caisses de la Cargaison (le premier à y
-#                        arriver en cas d'égalité). Le message fin.meilleur part avant. Vide : rien.
+#                        arriver en cas d'égalité). Le message fin.meilleur part avant. Vide : rien. Parti avant la fin :
+#                        le message et les commandes partent à sa prochaine connexion.
 #   resultats            Commandes pour chacun des 3 premiers : {place}, {joueur}, {caisses}.
 types:
   cargaison:

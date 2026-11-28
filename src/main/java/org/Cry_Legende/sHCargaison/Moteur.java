@@ -85,6 +85,9 @@ final class Moteur implements Listener {
 
     enum Depart {LANCEE, EN_ATTENTE, DEJA_EN_ATTENTE, MONDE_ABSENT, SANS_EMPLACEMENT, PAS_ASSEZ_DE_JOUEURS}
 
+    /** Ce qu'a fait /shcargaison stop : arrêtée (celle en attente part ensuite, « suite »), l'attente annulée, ou rien. */
+    enum Arret {ARRETEE, ARRETEE_SUITE, ATTENTE_ANNULEE, RIEN}
+
     final SHCargaison plugin;
     final Pont pont;
     private final SplittableRandom hasard = new SplittableRandom();
@@ -109,7 +112,14 @@ final class Moteur implements Listener {
     private int debutRevue;
     private int tours;
     private int erreurs;
+    private long derniereAlerte = -1000;
     private volatile Instantane instantane = Instantane.VIDE;
+    /** Le fil principal du serveur, noté au premier tick du moteur. */
+    private volatile Thread principal;
+    /** Les retraits de fin de vague qui attendent la fin du rétrécissement : faits tout de suite si le plugin s'arrête avant. */
+    private final List<Runnable> retraitsDifferes = new ArrayList<>();
+    /** Le jeu refuse un lot de plus de 4096 paquets, et déconnecte le joueur : au-delà de ce nombre, plusieurs lots. */
+    static final int PAQUETS_PAR_LOT = 1000;
 
     /** Temps passé sur le fil principal et paquets envoyés, sur la dernière minute glissante (douze tranches de cent ticks). */
     private static final int TRANCHES = 12, TICKS_TRANCHE = 100;
@@ -163,9 +173,12 @@ final class Moteur implements Listener {
         file.add(r);
     }
 
-    /** Tout de suite si on est sur le fil principal, au prochain tick sinon. */
+    /**
+     * Tout de suite si on est sur le fil principal, au prochain tick sinon. Pas Bukkit.isPrimaryThread() : sur DivineMC il
+     * répond oui aussi sur les fils des mondes (une commande lancée par un autre plugin pendant le tick d'un monde).
+     */
     void surFilPrincipal(Runnable r) {
-        if (Bukkit.isPrimaryThread()) {
+        if (Thread.currentThread() == principal) {
             r.run();
         } else {
             file.add(r);
@@ -197,6 +210,9 @@ final class Moteur implements Listener {
 
     void avancer() {
         long debut = System.nanoTime();
+        if (principal == null) {
+            principal = Thread.currentThread();
+        }
         tick++;
         Runnable r;
         while ((r = file.poll()) != null) {
@@ -335,12 +351,26 @@ final class Moteur implements Listener {
         return s == null ? "Console" : s.getName();
     }
 
-    /** Arrête tout de suite la Cargaison en cours, sans podium ; faux s'il n'y en avait pas. */
-    boolean arreter(CommandSender par) {
-        attente = null;
-        departAttente = -1;
+    /** Le nom de la Cargaison qui attend la fin de celle en cours, vide s'il n'y en a pas. */
+    String nomAttente() {
+        Attente a = attente;
+        return a == null ? "" : a.type.nom();
+    }
+
+    /**
+     * Arrête tout de suite la Cargaison en cours, sans podium. Celle qui attendait sa fin (le calendrier) part quand même,
+     * DELAI_ATTENTE plus tard ; sans Cargaison en cours, un stop annule celle qui attend.
+     */
+    Arret arreter(CommandSender par) {
         if (evenement == null) {
-            return false;
+            if (attente == null) {
+                return Arret.RIEN;
+            }
+            ActionLog.write(plugin, "admin", nom(par) + " -> départ en attente annulé (" + attente.type.id() + ")");
+            attente = null;
+            departAttente = -1;
+            publier();
+            return Arret.ATTENTE_ANNULEE;
         }
         ActionLog.write(plugin, "admin", nom(par) + " -> arrêt de " + evenement.type.id() + " (vague " + evenement.vague + ")");
         retirerCaisses(true);
@@ -348,7 +378,11 @@ final class Moteur implements Listener {
         evenement = null;
         publier();
         plugin.textes().diffuser("arret");
-        return true;
+        if (attente != null) {
+            departAttente = tick + DELAI_ATTENTE;
+            return Arret.ARRETEE_SUITE;
+        }
+        return Arret.ARRETEE;
     }
 
     private void nouvelleVague() {
@@ -447,11 +481,34 @@ final class Moteur implements Listener {
                         return;
                     }
                 }
-                c.rendu = fabrique.construire(c, monde, e.profilLanceur, e.nomLanceur);
+                if (!fabriquer(c, monde, e)) {
+                    continue;
+                }
                 if (++faites >= FABRIQUEES_PAR_TICK) {
                     return;
                 }
             }
+        }
+    }
+
+    /**
+     * Fabrique les paquets d'une caisse. Si c'est impossible (sa sorte a disparu de config.yml à un rechargement), la caisse
+     * ne tombera pas : elle compte comme ouverte, et la vague continue sans elle.
+     */
+    private boolean fabriquer(Caisse c, World monde, Evenement e) {
+        try {
+            c.rendu = fabrique.construire(c, monde, e.profilLanceur, e.nomLanceur);
+            return true;
+        } catch (RuntimeException ex) {
+            c.rendu = null;
+            c.etat = Caisse.Etat.OUVERTE;
+            erreurs++;
+            if (tick - derniereAlerte >= 100) {
+                derniereAlerte = tick;
+                plugin.getLogger().warning("Une caisse « " + c.sorte.id() + " » ne peut pas être fabriquée (" + ex
+                        + "), elle ne tombera pas. Sorte retirée de config.yml pendant la vague ?");
+            }
+            return false;
         }
     }
 
@@ -465,8 +522,8 @@ final class Moteur implements Listener {
         List<Caisse> lot = new ArrayList<>();
         for (Caisse c : e.caisses) {
             if (c.largage == largage && c.etat == Caisse.Etat.ATTENTE) {
-                if (c.rendu == null) {
-                    c.rendu = fabrique.construire(c, monde, e.profilLanceur, e.nomLanceur);
+                if (c.rendu == null && !fabriquer(c, monde, e)) {
+                    continue;
                 }
                 c.etat = Caisse.Etat.CHUTE;
                 c.depart = tick;
@@ -588,9 +645,17 @@ final class Moteur implements Listener {
             if (!e.type.meilleurCollecteur().isEmpty()) {
                 if (gagnant != null) {
                     t.envoyer(gagnant, "fin.meilleur", "nom", e.type.nom(), "caisses", t.caisses(premier.caisses));
-                }
-                for (String cmd : e.type.meilleurCollecteur()) {
-                    commande(cmd, premier.nom);
+                    for (String cmd : e.type.meilleurCollecteur()) {
+                        commande(cmd, premier.nom);
+                    }
+                } else {
+                    // parti avant la fin : sa récompense l'attend, elle part à sa prochaine connexion
+                    List<String> cmds = new ArrayList<>();
+                    for (String cmd : e.type.meilleurCollecteur()) {
+                        cmds.add(cmd.replace("{joueur}", premier.nom).replace("%player%", premier.nom));
+                    }
+                    joueurs.ajouterAttente(premier.id, new Joueurs.Attente(e.type.nom(), t.caisses(premier.caisses), cmds));
+                    ActionLog.write(plugin, "vagues", premier.nom + " parti avant la fin : récompense du meilleur collecteur gardée pour sa prochaine connexion");
                 }
             }
             for (int i = 0; i < Math.min(3, podium.size()); i++) {
@@ -663,13 +728,15 @@ final class Moteur implements Listener {
                 }
             }
         }
-        Object lotFins = fins.isEmpty() ? null : pont.lot(fins);
+        List<Object> lotsFins = lots(fins);
         List<Vue> concernes = new ArrayList<>();
         for (Vue v : liste) {
             if (!v.corps.isEmpty() || !v.etiquettes.isEmpty() || !v.faisceaux.isEmpty() || !v.parachute.isEmpty()) {
                 concernes.add(v);
-                if (lotFins != null && !v.corps.isEmpty()) {
-                    envoyer(v, lotFins);
+                if (!v.corps.isEmpty()) {
+                    for (Object l : lotsFins) {
+                        envoyer(v, l);
+                    }
                 }
             }
             v.viderCaisses();
@@ -689,10 +756,33 @@ final class Moteur implements Listener {
             }
         };
         if (effet) {
-            planifier(tick + Fabrique.DUREE_FIN + 1, envoi);
+            // après le rétrécissement ; si le plugin s'arrête avant, fermer() le fait tout de suite
+            Runnable[] differe = new Runnable[1];
+            differe[0] = () -> {
+                if (retraitsDifferes.remove(differe[0])) {
+                    envoi.run();
+                }
+            };
+            retraitsDifferes.add(differe[0]);
+            planifier(tick + Fabrique.DUREE_FIN + 1, differe[0]);
         } else {
             envoi.run();
         }
+    }
+
+    /** Des paquets en lots que le jeu accepte (PAQUETS_PAR_LOT au plus chacun) ; aucun lot pour une liste vide. */
+    private List<Object> lots(List<Object> paquets) {
+        if (paquets.isEmpty()) {
+            return List.of();
+        }
+        if (paquets.size() <= PAQUETS_PAR_LOT) {
+            return List.of(pont.lot(paquets));
+        }
+        List<Object> l = new ArrayList<>(paquets.size() / PAQUETS_PAR_LOT + 1);
+        for (int i = 0; i < paquets.size(); i += PAQUETS_PAR_LOT) {
+            l.add(pont.lot(new ArrayList<>(paquets.subList(i, Math.min(paquets.size(), i + PAQUETS_PAR_LOT)))));
+        }
+        return l;
     }
 
     private void retirerStatue() {
@@ -743,6 +833,20 @@ final class Moteur implements Listener {
         ouvrir(p, c);
     }
 
+    /** Vrai si ce joueur est en train d'ouvrir une caisse rare : une seule à la fois. */
+    private boolean ouvreDeja(UUID id) {
+        Evenement e = evenement;
+        if (e == null) {
+            return false;
+        }
+        for (Caisse x : e.caisses) {
+            if (x.etat == Caisse.Etat.OUVERTURE && id.equals(x.ouvreur)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void ouvrir(Player p, Caisse c) {
         Reglages reg = plugin.reglages();
         Textes t = plugin.textes();
@@ -750,6 +854,10 @@ final class Moteur implements Listener {
             if (!p.getUniqueId().equals(c.ouvreur)) {
                 t.barreAction(p, "caisse.prise", "joueur", c.nomOuvreur);
             }
+            return;
+        }
+        if (ouvreDeja(p.getUniqueId())) {
+            t.barreAction(p, "caisse.une-seule");
             return;
         }
         if (!c.ouvrable() || !p.isOnline() || p.isDead() || !p.getWorld().getName().equals(reg.monde())) {
@@ -1048,8 +1156,32 @@ final class Moteur implements Listener {
         plusTard(() -> {
             if (p.isOnline()) {
                 arrivee(p);
+                if (plugin.joueurs().aEnAttente(p.getUniqueId())) {
+                    // trois secondes après l'arrivée, quand les autres plugins ont chargé le joueur
+                    planifier(tick + 60, () -> recompensesEnAttente(p));
+                }
             }
         });
+    }
+
+    /** Les récompenses de meilleur collecteur gagnées pendant qu'il n'était plus là. */
+    private void recompensesEnAttente(Player p) {
+        if (!p.isOnline()) {
+            return;
+        }
+        List<Joueurs.Attente> a = plugin.joueurs().prendreAttente(p.getUniqueId());
+        if (a.isEmpty()) {
+            return;
+        }
+        Textes t = plugin.textes();
+        for (Joueurs.Attente r : a) {
+            t.envoyer(p, "fin.meilleur", "nom", r.evenement(), "caisses", r.caisses());
+            for (String cmd : r.commandes()) {
+                commande(cmd, p.getName());
+            }
+            ActionLog.write(plugin, "vagues", p.getName() + " -> récompense du meilleur collecteur (" + r.evenement() + ") donnée à sa connexion");
+        }
+        plugin.sauverJoueurs();
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -1439,7 +1571,9 @@ final class Moteur implements Listener {
                 tout.add(o);
             }
         }
-        envoyer(v, pont.lot(tout));
+        for (Object l : lots(tout)) {
+            envoyer(v, l);
+        }
     }
 
     Vue vue(Player p) {
@@ -1509,6 +1643,14 @@ final class Moteur implements Listener {
         Evenement e = evenement;
         if (e != null) {
             ActionLog.write(plugin, "admin", "Console -> arrêt du serveur pendant " + e.type.id() + " (vague " + e.vague + ")");
+        }
+        // les retraits de fin de vague pas encore partis : ce qu'ils retirent n'est plus noté dans les vues
+        for (Runnable r : new ArrayList<>(retraitsDifferes)) {
+            try {
+                r.run();
+            } catch (Throwable ex) {
+                // le joueur part de toute façon
+            }
         }
         for (Vue v : liste) {
             try {
