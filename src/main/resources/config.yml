@@ -1,0 +1,422 @@
+# ======================================================================== #
+#                        SHCargaison - Configuration                       #
+# ======================================================================== #
+#
+# La Cargaison : des caisses tombent du ciel en parachute dans l'arène, les joueurs les ouvrent pour des lots. Une
+# Cargaison compte une ou plusieurs vagues ; pendant une vague, les caisses arrivent en plusieurs largages. Une caisse rare
+# se voit de loin à son faisceau et s'ouvre en quelques secondes, coupées si le joueur prend un coup d'un autre joueur.
+# Quand il ne reste que quelques caisses après le dernier largage, elles s'illuminent. À la fin, le podium s'affiche et le
+# meilleur collecteur reçoit sa récompense.
+#
+# Une Cargaison se lance par la console (le calendrier du bot Discord : /shcargaison start [type]) ou par un joueur avec
+# une fusée de Cargaison (section fusees). Celle d'un joueur se reconnaît dans l'arène : sa statue géante danse à
+# l'emplacement de la statue, et son visage est sur les parachutes de ses caisses.
+#
+# Tout est affiché par paquets aux seuls joueurs de l'arène : aucun bloc posé, aucune entité dans le monde, aucun chunk
+# chargé. Rien ne reste dans l'arène après un arrêt du serveur.
+#
+# Fichiers : config.yml (ce fichier), messages.yml (tous les textes), emplacements.yml (les emplacements des caisses et
+# de la statue, écrit par l'éditeur), joueurs.yml (statistiques des joueurs, écrit par le plugin). Tout se change sans
+# toucher au code, puis /shcargaison reload. Un fichier illisible ne change rien : le message nomme le fichier.
+#
+# Commandes :
+#   /cargaison                          La Cargaison en cours ou la prochaine, et les statistiques du joueur.
+#                                       Aussi /carg, /envoy, /envoys.
+#   /shcargaison start [type]           Lance une Cargaison (sans type : le premier de « types »). S'il y en a déjà une,
+#                                       celle-ci part juste après.
+#   /shcargaison stop                   Arrête la Cargaison en cours : les caisses disparaissent, pas de podium.
+#   /shcargaison edit                   Mode éditeur des emplacements : chaque emplacement se voit avec son numéro. Avec
+#                                       l'outil, clic droit sur un bloc = un emplacement dessus, clic gauche sur une
+#                                       marque = emplacement retiré. Encore une fois pour sortir.
+#   /shcargaison lots [caisse]          La vraie chance de chaque lot d'être dans une caisse, aujourd'hui.
+#   /shcargaison flare <joueur> [fusee] [nombre]   Donne des fusées de Cargaison (sans type : la première).
+#   /shcargaison statue                 La statue du lanceur se tiendra là où on est, tournée comme on regarde.
+#   /shcargaison info                   État, emplacements, temps pris par le plugin, paquets envoyés, erreurs.
+#   /shcargaison reload                 Relit config.yml, messages.yml et emplacements.yml.
+#   L'ancien nom /crazyenvoys marche aussi pour /shcargaison.
+#
+# Permissions :
+#   shcargaison.use                     /cargaison et ouvrir les caisses (tous les joueurs).
+#   shcargaison.fusee                   Utiliser une fusée de Cargaison (tous les joueurs).
+#   shcargaison.bypass                  Ouvrir sans délai entre deux caisses, et en créatif.
+#   shcargaison.admin                   Toutes les sous-commandes de /shcargaison.
+#   shcargaison.admin.<sous-commande>   start, stop, edit, lots, flare, statue, info, reload.
+#
+# Placeholders (PlaceholderAPI) :
+#   %shcargaison_actif%                 oui pendant une Cargaison (pause entre deux vagues comprise), non sinon.
+#   %shcargaison_barre%                 Texte de la barre du haut (messages.yml, barre).
+#   %shcargaison_progression%           Caisses restantes de la vague, de 100 à 0 : la longueur de la barre.
+#   %shcargaison_nom%                   Nom du type en cours (Cargaison, Double Cargaison...).
+#   %shcargaison_vague%                 Numéro de la vague ; %shcargaison_vagues% : nombre de vagues.
+#   %shcargaison_restantes%             Caisses de la vague pas encore ouvertes, largages à venir compris.
+#   %shcargaison_temps%                 Temps restant de la vague ou de la pause (2:14).
+#   %shcargaison_lanceur%               Joueur qui a lancé la Cargaison, vide si c'est le serveur.
+#   %shcargaison_joueur_caisses%        Caisses ouvertes par le joueur pendant la Cargaison en cours.
+#   %shcargaison_top_1% à %shcargaison_top_3%   Podium en direct (messages.yml, placeholders.top), vide si personne.
+#   %shcargaison_total%                 Caisses ouvertes par le joueur depuis le début.
+#   %shcargaison_rares%                 Caisses rares ouvertes depuis le début.
+#   %shcargaison_meilleure%             Record de caisses en une Cargaison.
+#   %shcargaison_victoires%             Cargaisons finies premier.
+#   %shcargaison_participations%        Cargaisons où le joueur a ouvert au moins une caisse.
+#
+# Journal (SHLogs, dossier SHCargaison) : caisses (chaque caisse ouverte et ses lots), vagues (début, fin, podium),
+# fusees (fusées données et utilisées), admin (départs, arrêts, emplacements, statue, rechargements).
+#
+# Unités : distances en blocs ; durées avec leur unité (500ms, 3s, 2.5s, 5m, 1h, 1m30s) ; angles en degrés. Sons : nom du
+# jeu, volume et hauteur (block.barrel.open 1 1), vide = pas de son. Particules : nom du jeu sans réglage en plus. Les
+# commandes sont lancées par la console, sans « / » ; {joueur} est le pseudo.
+
+# Monde de l'arène, où tombent les caisses
+monde: arene
+
+# Ce que lancent /shcargaison start <type> et les fusées. Chaque type prend :
+#   nom                  Nom affiché (titre, barre, messages).
+#   vagues               Nombre de vagues ; pause : le temps entre deux vagues.
+#   duree                Durée d'une vague. Elle finit plus tôt si tout est ouvert après le dernier largage.
+#   caisses-min/max      Nombre de caisses d'une vague, tiré entre les deux (au plus le nombre d'emplacements).
+#   largages             En combien de fois les caisses d'une vague arrivent ; entre-largages : le temps entre deux.
+#   joueurs-minimum      Pas de Cargaison avec moins de joueurs connectés.
+#   titre                Titre à l'écran de tous les joueurs au départ de chaque vague.
+#   meilleur-collecteur  Commandes pour le joueur qui a ouvert le plus de caisses de la Cargaison (le premier à y
+#                        arriver en cas d'égalité). Le message fin.meilleur part avant. Vide : rien.
+#   resultats            Commandes pour chacun des 3 premiers : {place}, {joueur}, {caisses}.
+types:
+  cargaison:
+    nom: "Cargaison"
+    vagues: 1
+    pause: 60s
+    duree: 5m
+    caisses-min: 80
+    caisses-max: 120
+    largages: 4
+    entre-largages: 60s
+    joueurs-minimum: 1
+    titre: true
+    meilleur-collecteur:
+      - "give {joueur} diamond 1"
+    resultats: []
+  double:
+    nom: "Double Cargaison"
+    vagues: 2
+    pause: 60s
+    duree: 5m
+    caisses-min: 80
+    caisses-max: 120
+    largages: 4
+    entre-largages: 60s
+    joueurs-minimum: 1
+    titre: true
+    meilleur-collecteur:
+      - "give {joueur} diamond 1"
+    resultats: []
+  mini:
+    nom: "Mini Cargaison"
+    vagues: 1
+    pause: 60s
+    duree: 3m
+    caisses-min: 25
+    caisses-max: 35
+    largages: 2
+    entre-largages: 45s
+    joueurs-minimum: 8
+    titre: false
+    meilleur-collecteur: []
+    resultats: []
+
+# Les sortes de caisses. Chaque sorte prend :
+#   part              % des caisses de chaque vague, arrondi ; la première sorte prend ce qui reste.
+#   nom               La source dans le message des lots (« Cargaison rare • caisse ouverte »).
+#   lots-par-caisse   Nombre de lots différents dans une caisse.
+#   ouverture         Temps pour ouvrir la caisse ; 0s = d'un clic. Un coup d'un autre joueur l'arrête.
+#   faisceau          Un faisceau de lumière au-dessus de la caisse, visible de loin (faisceaux.rare).
+#   modele            Les displays de la caisse (voir « modèles » plus bas).
+#   lots              Les lots, chacun avec :
+#     poids           Chance relative : un lot de poids 20 sort deux fois plus qu'un lot de poids 10, où qu'il soit dans
+#                     la liste. /shcargaison lots donne la chance qui en sort.
+#     ligne           Ligne du gain dans le message (sans la puce) ; vide quand une commande écrit déjà la sienne
+#                     (clés de SHCrates, eco give...).
+#     commandes       Commandes lancées par la console.
+#     objets          Objets donnés : « MATERIAU nombre », dans l'inventaire, aux pieds du joueur s'il est plein.
+#     sauf-permission Si le joueur a cette permission, il reçoit le lot « sinon » à la place (rien sans sinon).
+#     du, au          Dates (2026-12-01) entre lesquelles le lot peut sortir, comprises. Sans elles : toujours.
+#   Les gains d'une caisse s'affichent dans l'ordre de la liste : mettre les monnaies d'abord, puis les objets.
+#
+# Modèles (caisses.<sorte>.modele, chute.parachute) : une liste de displays. Chaque élément prend :
+#   objet | tete | bloc  Un objet du jeu (GOLD_NUGGET), une tête (valeur base64 de sa texture, ou l'adresse
+#                        http://textures.minecraft.net/texture/...), ou un bloc (white_wool). Un seul des trois.
+#                        tete: lanceur = le visage du joueur qui a lancé la Cargaison (rien quand c'est le serveur).
+#   modele               Facultatif, avec objet : le modèle de l'objet (monpack:caisse).
+#   transformation       Comment le jeu pose l'objet : NONE, FIXED, GROUND, HEAD... Une tête en NONE est un cube de
+#                        0,5 bloc dont le haut est au centre du display.
+#   taille               Un nombre, ou x, y, z : l'échelle de chaque axe.
+#   decalage             x, y, z : la translation depuis le pied de la caisse, au centre du bloc. Un bloc part de son
+#                        coin : décaler x et z de la moitié de sa largeur pour le centrer.
+#   angle                x, y, z : rotation propre en degrés (un point tourne de z, puis de y, puis de x).
+caisses:
+  ordinaire:
+    part: 90
+    nom: "Cargaison"
+    lots-par-caisse: 4
+    ouverture: 0s
+    faisceau: false
+    modele:
+      - tete: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYTQxNGNkMjEzODkxYjZlZjdhMDk5ODZiZTliODMyMzU3YzE2ODJkNDZkMTdmMTM0MDFiNDBmY2VmMzc5YTBkNCJ9fX0=
+        transformation: NONE
+        taille: 1.8
+        decalage:
+          x: 0
+          y: 0.9
+          z: 0
+      - tete: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNzU3ZGE5OGQ0MGYzYTM0MzNiMDk1MTIyYzRiZjZmMjlmMzEyN2JkODEyYTBmMmIzYWUwNzQ0NWFlNDFhNGMwNSJ9fX0=
+        transformation: NONE
+        taille:
+          x: 1.9
+          y: 0.15
+          z: 1.9
+        decalage:
+          x: 0
+          y: 0.975
+          z: 0
+    lots:
+      pain:
+        poids: 30
+        ligne: "&f+16 Pains"
+        objets:
+          - "BREAD 16"
+      fer:
+        poids: 20
+        ligne: "&f+8 Lingots de fer"
+        objets:
+          - "IRON_INGOT 8"
+      emeraude:
+        poids: 10
+        ligne: "&a+2 Émeraudes"
+        objets:
+          - "EMERALD 2"
+      diamant:
+        poids: 5
+        ligne: "&b+1 Diamant"
+        objets:
+          - "DIAMOND 1"
+      niveaux:
+        poids: 15
+        ligne: "&a+5 niveaux d'expérience"
+        commandes:
+          - "experience add {joueur} 5 levels"
+  rare:
+    part: 10
+    nom: "Cargaison rare"
+    lots-par-caisse: 4
+    ouverture: 3s
+    faisceau: true
+    modele:
+      - tete: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYTQxNGNkMjEzODkxYjZlZjdhMDk5ODZiZTliODMyMzU3YzE2ODJkNDZkMTdmMTM0MDFiNDBmY2VmMzc5YTBkNCJ9fX0=
+        transformation: NONE
+        taille: 1.8
+        decalage:
+          x: 0
+          y: 0.9
+          z: 0
+      - bloc: purple_wool
+        taille:
+          x: 0.94
+          y: 0.12
+          z: 0.94
+        decalage:
+          x: -0.47
+          y: 0.4
+          z: -0.47
+      - tete: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNzU3ZGE5OGQ0MGYzYTM0MzNiMDk1MTIyYzRiZjZmMjlmMzEyN2JkODEyYTBmMmIzYWUwNzQ0NWFlNDFhNGMwNSJ9fX0=
+        transformation: NONE
+        taille:
+          x: 1.9
+          y: 0.15
+          z: 1.9
+        decalage:
+          x: 0
+          y: 0.975
+          z: 0
+    lots:
+      diamants:
+        poids: 30
+        ligne: "&b+3 Diamants"
+        objets:
+          - "DIAMOND 3"
+      pomme:
+        poids: 10
+        ligne: "&d+1 Pomme dorée enchantée"
+        objets:
+          - "ENCHANTED_GOLDEN_APPLE 1"
+      netherite:
+        poids: 5
+        ligne: "&8+1 Lingot de netherite"
+        objets:
+          - "NETHERITE_INGOT 1"
+      niveaux:
+        poids: 30
+        ligne: "&a+15 niveaux d'expérience"
+        commandes:
+          - "experience add {joueur} 15 levels"
+
+chute:
+  # Hauteur d'où tombent les caisses, au-dessus de leur emplacement ; 0 : elles apparaissent posées
+  hauteur: 40
+  # Durée de la chute, au plus 2.95s (le jeu ne fait pas glisser plus longtemps) ; 0s : pas de chute
+  duree: 2.5s
+  # Le parachute, pendant la chute seulement : des displays comme les modèles (tete: lanceur = le visage du lanceur)
+  parachute:
+    - bloc: white_wool
+      taille:
+        x: 2.2
+        y: 0.3
+        z: 2.2
+      decalage:
+        x: -1.1
+        y: 2.6
+        z: -1.1
+    - bloc: white_wool
+      taille:
+        x: 0.04
+        y: 1.7
+        z: 0.04
+      decalage:
+        x: -0.44
+        y: 0.9
+        z: -0.44
+    - bloc: white_wool
+      taille:
+        x: 0.04
+        y: 1.7
+        z: 0.04
+      decalage:
+        x: 0.4
+        y: 0.9
+        z: -0.44
+    - bloc: white_wool
+      taille:
+        x: 0.04
+        y: 1.7
+        z: 0.04
+      decalage:
+        x: -0.44
+        y: 0.9
+        z: 0.4
+    - bloc: white_wool
+      taille:
+        x: 0.04
+        y: 1.7
+        z: 0.04
+      decalage:
+        x: 0.4
+        y: 0.9
+        z: 0.4
+    - tete: lanceur
+      transformation: NONE
+      taille: 1.4
+      decalage:
+        x: 0
+        y: 3.6
+        z: 0
+
+ouverture:
+  # Distance des yeux du joueur au centre de la caisse pour l'ouvrir
+  portee: 5
+  # Temps entre deux caisses ouvertes par un même joueur
+  delai-joueur: 5s
+  # Caisse rare : s'éloigner à plus de cette distance arrête l'ouverture
+  eloignement-max: 4
+
+revelation:
+  # Après le dernier largage, les caisses s'illuminent quand il en reste ce nombre ou moins (0 : jamais)
+  restantes: 5
+
+# Les faisceaux de lumière : celui des caisses rares, et celui des dernières caisses (revelation)
+faisceaux:
+  rare:
+    bloc: purple_stained_glass
+    largeur: 0.3
+    hauteur: 60
+  revelation:
+    bloc: yellow_stained_glass
+    largeur: 0.25
+    hauteur: 40
+
+affichage:
+  # Distance à laquelle un joueur voit une caisse ; son étiquette ; son faisceau
+  distance: 48
+  distance-texte: 24
+  distance-faisceau: 128
+  # Ticks entre deux contrôles d'un joueur qui ne bouge pas ; un joueur qui bouge d'un bloc est revu tout de suite
+  periode: 10
+  # Temps sans rien envoyer à un joueur qui arrive, meurt ou change de monde, le temps que son jeu charge. Dès que son
+  # jeu le dit, tout part.
+  reprise: 1s
+  # Hauteur de l'étiquette au-dessus du pied de la caisse
+  hauteur-texte: 1.35
+  # La zone qu'on clique pour ouvrir une caisse
+  boite:
+    largeur: 1.0
+    hauteur: 1.0
+  # Lumière des displays, de 0 à 15 : 15 et 15 les montrent en pleine lumière, de jour comme de nuit
+  luminosite:
+    bloc: 15
+    ciel: 15
+
+# La statue géante du joueur qui a lancé la Cargaison (sa place : /shcargaison statue)
+statue:
+  # Taille par rapport à un joueur
+  taille: 3
+  # Temps entre deux pas de danse
+  tempo: 250ms
+  # Distance à laquelle on la voit
+  distance: 128
+  # Hauteur de son nom au-dessus de sa tête
+  hauteur-texte: 0.4
+
+# Les fusées de Cargaison : un clic droit lance une Cargaison du type donné. Chaque fusée prend :
+#   type              Le type lancé (dans types).
+#   objet             L'objet de la fusée ; modele : son modèle facultatif ; brille : l'éclat d'un objet enchanté.
+#   joueurs-minimum   Refusée avec moins de joueurs connectés.
+#   delai             Temps à attendre entre deux Cargaisons lancées par des joueurs (pour tout le serveur).
+# Son nom et sa description sont dans messages.yml (fusee.objet).
+fusees:
+  mini:
+    type: mini
+    objet: FIREWORK_ROCKET
+    modele: ""
+    brille: true
+    joueurs-minimum: 8
+    delai: 30m
+
+sons:
+  atterrissage: "block.wood.fall 1 0.6"
+  ouverture: "block.barrel.open 1 1"
+  ouverture-rare: "block.chest.open 1 0.7"
+  rare-ouverte: "entity.player.levelup 0.6 1.4"
+  interruption: "block.note_block.bass 1 0.5"
+  fusee: "entity.firework_rocket.launch 1 1"
+  revelation: "block.beacon.activate 0.8 1.4"
+
+particules:
+  atterrissage:
+    type: CLOUD
+    nombre: 10
+    etalement: 0.4
+  ouverture:
+    type: CRIT
+    nombre: 14
+    etalement: 0.35
+  fusee:
+    type: FIREWORK
+    nombre: 30
+    etalement: 0.3
+
+editeur:
+  # Distance à laquelle l'éditeur voit les emplacements
+  distance: 64
+  # L'objet de l'outil
+  outil: BLAZE_ROD
+
+# Commandes lancées une seule fois par la console, au tout premier démarrage du plugin (quand joueurs.yml n'existe pas
+# encore), dix secondes après : créer un classement, par exemple. Vide : rien.
+premier-demarrage: []

@@ -1,0 +1,568 @@
+package org.Cry_Legende.sHCargaison;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.ItemDisplay;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** Ce que dit config.yml, lu une fois et vérifié : une valeur fausse arrête la lecture avec la clé fautive. */
+record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute chute, Ouverture ouverture, int revelation,
+                Faisceau faisceauRare, Faisceau faisceauRevelation, Ecran ecran, Statue statue, Map<String, Fusee> fusees,
+                Sons sons, Particules particules, Editeur editeur, List<String> premierDemarrage) {
+
+    /** Un type de Cargaison, lancé par /shcargaison start &lt;type&gt; ou par une fusée. */
+    record Type(String id, String nom, int vagues, int pause, int duree, int caissesMin, int caissesMax, int largages,
+                int entreLargages, int joueursMinimum, boolean titre, List<String> meilleurCollecteur, List<String> resultats) {
+    }
+
+    /** Une sorte de caisse (ordinaire, rare...). */
+    record Sorte(String id, double part, String nom, int lotsParCaisse, int ouverture, boolean faisceau, List<Partie> modele,
+                 List<Lot> lots, Map<String, Lot> parId) {
+    }
+
+    /**
+     * Un display d'un modèle : un objet (objet ou tete) ou un bloc. tete vaut « lanceur » pour le visage du joueur qui a
+     * lancé la Cargaison (rien n'est montré quand c'est le serveur).
+     */
+    record Partie(Material objet, String tete, String bloc, String modele, ItemDisplay.ItemDisplayTransform contexte,
+                  float tx, float ty, float tz, float dx, float dy, float dz, float ax, float ay, float az) {
+
+        boolean lanceur() {
+            return "lanceur".equalsIgnoreCase(tete);
+        }
+    }
+
+    /** @param duree en ticks, au plus 59 (le jeu ne fait pas glisser plus longtemps) */
+    record Chute(double hauteur, int duree, List<Partie> parachute) {
+    }
+
+    record Ouverture(double portee, long delaiJoueur, double eloignementMax) {
+    }
+
+    /** @param bloc nom du bloc (purple_stained_glass), vérifié au chargement par {@link #verifierBlocs} */
+    record Faisceau(String bloc, float largeur, float hauteur) {
+    }
+
+    record Ecran(double distance, double distanceTexte, double distanceFaisceau, int periode, int reprise, double hauteurTexte,
+                 float boiteLargeur, float boiteHauteur, int luminositeBloc, int luminositeCiel) {
+    }
+
+    record Statue(float taille, int tempo, double distance, double hauteurTexte) {
+    }
+
+    record Fusee(String id, String type, Material objet, String modele, boolean brille, int joueursMinimum, long delai) {
+    }
+
+    record Son(String nom, float volume, float hauteur) {
+        static final Son AUCUN = new Son("", 0, 1);
+
+        boolean existe() {
+            return !nom.isEmpty();
+        }
+    }
+
+    record Sons(Son atterrissage, Son ouverture, Son ouvertureRare, Son rareOuverte, Son interruption, Son fusee, Son revelation) {
+    }
+
+    record Particule(Particle type, int nombre, double etalement) {
+    }
+
+    record Particules(Particule atterrissage, Particule ouverture, Particule fusee) {
+    }
+
+    record Editeur(double distance, Material outil) {
+    }
+
+    Type type(String id) {
+        return types.get(id.toLowerCase(Locale.ROOT));
+    }
+
+    Sorte sorte(String id) {
+        for (Sorte s : sortes) {
+            if (s.id().equalsIgnoreCase(id)) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ lecture
+
+    static Reglages lire(YamlConfiguration fichier, YamlConfiguration defauts) {
+        Lecteur l = new Lecteur(fichier, defauts);
+        String monde = l.texte("monde").trim();
+        if (monde.isEmpty()) {
+            throw new IllegalArgumentException("« monde » : le nom du monde de l'arène");
+        }
+
+        Map<String, Type> types = new LinkedHashMap<>();
+        for (String id : l.cles("types")) {
+            String p = "types." + id;
+            int min = l.entier(p + ".caisses-min", 1, 1000), max = l.entier(p + ".caisses-max", 1, 1000);
+            if (max < min) {
+                throw new IllegalArgumentException("« " + p + ".caisses-max » : au moins caisses-min (" + min + ")");
+            }
+            int duree = l.duree(p + ".duree", 20, 20 * 3600);
+            int largages = l.entier(p + ".largages", 1, 60);
+            int entre = largages > 1 ? l.duree(p + ".entre-largages", 20, 20 * 3600) : 0;
+            if (entre * (largages - 1) >= duree) {
+                throw new IllegalArgumentException("« " + p + " » : le dernier largage tombe après la fin de la vague (largages × entre-largages ≥ duree)");
+            }
+            int vagues = l.entier(p + ".vagues", 1, 20);
+            types.put(id.toLowerCase(Locale.ROOT), new Type(id.toLowerCase(Locale.ROOT), l.texte(p + ".nom"), vagues,
+                    vagues > 1 ? l.duree(p + ".pause", 0, 20 * 3600) : 0, duree, min, max, largages, entre,
+                    l.entier(p + ".joueurs-minimum", 0, 1000), l.bool(p + ".titre"), commandes(l, p + ".meilleur-collecteur"),
+                    commandes(l, p + ".resultats")));
+        }
+        if (types.isEmpty()) {
+            throw new IllegalArgumentException("« types » : au moins un type de Cargaison");
+        }
+
+        List<Sorte> sortes = new ArrayList<>();
+        double autres = 0;
+        for (String id : l.cles("caisses")) {
+            String p = "caisses." + id;
+            double part = l.reel(p + ".part", 0, 100);
+            if (!sortes.isEmpty()) {
+                autres += part;
+            }
+            List<Partie> modele = parties(l, p + ".modele");
+            if (modele.isEmpty()) {
+                throw new IllegalArgumentException("« " + p + ".modele » : au moins un display");
+            }
+            Map<String, Lot> parId = new LinkedHashMap<>();
+            int rang = 0;
+            for (String lotId : l.cles(p + ".lots")) {
+                String q = p + ".lots." + lotId;
+                parId.put(lotId, lot(l, q, lotId, rang++));
+            }
+            for (Lot lot : parId.values()) {
+                if (!lot.sinon().isEmpty() && !parId.containsKey(lot.sinon())) {
+                    throw new IllegalArgumentException("« " + p + ".lots." + lot.id() + ".sinon » : le lot « " + lot.sinon() + " » n'existe pas dans " + p + ".lots");
+                }
+            }
+            if (parId.values().stream().noneMatch(lot -> lot.poids() > 0)) {
+                throw new IllegalArgumentException("« " + p + ".lots » : au moins un lot avec un poids");
+            }
+            sortes.add(new Sorte(id, part, l.texte(p + ".nom"), l.entier(p + ".lots-par-caisse", 1, 20),
+                    l.duree(p + ".ouverture", 0, 20 * 60), l.bool(p + ".faisceau"), modele,
+                    List.copyOf(parId.values()), Collections.unmodifiableMap(parId)));
+        }
+        if (sortes.isEmpty()) {
+            throw new IllegalArgumentException("« caisses » : au moins une sorte de caisse");
+        }
+        if (autres > 100) {
+            throw new IllegalArgumentException("« caisses » : les parts des sortes après la première dépassent 100 %");
+        }
+
+        double hauteur = l.reel("chute.hauteur", 0, 120);
+        int chuteDuree = l.duree("chute.duree", 0, 59);
+        Chute chute = new Chute(hauteur, chuteDuree, parties(l, "chute.parachute"));
+
+        Ouverture ouverture = new Ouverture(l.reel("ouverture.portee", 1, 16), l.millis("ouverture.delai-joueur"),
+                l.reel("ouverture.eloignement-max", 1, 32));
+
+        Ecran ecran = new Ecran(l.reel("affichage.distance", 8, 256), l.reel("affichage.distance-texte", 0, 256),
+                l.reel("affichage.distance-faisceau", 0, 512), l.entier("affichage.periode", 1, 200), l.duree("affichage.reprise", 0, 400),
+                l.reel("affichage.hauteur-texte", -4, 8), l.reel("affichage.boite.largeur", 0.1, 8), l.reel("affichage.boite.hauteur", 0.1, 8),
+                l.entier("affichage.luminosite.bloc", 0, 15), l.entier("affichage.luminosite.ciel", 0, 15));
+
+        Statue statue = new Statue(l.reel("statue.taille", 0.1, 16), l.duree("statue.tempo", 1, 200), l.reel("statue.distance", 8, 512),
+                l.reel("statue.hauteur-texte", -4, 16));
+
+        Map<String, Fusee> fusees = new LinkedHashMap<>();
+        for (String id : l.cles("fusees")) {
+            String p = "fusees." + id;
+            String type = l.texte(p + ".type").trim().toLowerCase(Locale.ROOT);
+            if (!types.containsKey(type)) {
+                throw new IllegalArgumentException("« " + p + ".type » : « " + type + " » n'est pas dans types");
+            }
+            fusees.put(id.toLowerCase(Locale.ROOT), new Fusee(id.toLowerCase(Locale.ROOT), type, l.objet(p + ".objet"), l.modele(p + ".modele"),
+                    l.bool(p + ".brille"), l.entier(p + ".joueurs-minimum", 0, 1000), l.millis(p + ".delai")));
+        }
+
+        Sons sons = new Sons(l.son("sons.atterrissage"), l.son("sons.ouverture"), l.son("sons.ouverture-rare"), l.son("sons.rare-ouverte"),
+                l.son("sons.interruption"), l.son("sons.fusee"), l.son("sons.revelation"));
+        Particules particules = new Particules(l.particule("particules.atterrissage"), l.particule("particules.ouverture"),
+                l.particule("particules.fusee"));
+
+        return new Reglages(monde, Collections.unmodifiableMap(types), List.copyOf(sortes), chute, ouverture,
+                l.entier("revelation.restantes", 0, 1000), l.faisceau("faisceaux.rare"), l.faisceau("faisceaux.revelation"), ecran, statue,
+                Collections.unmodifiableMap(fusees), sons, particules,
+                new Editeur(l.reel("editeur.distance", 8, 256), l.objet("editeur.outil")), commandes(l, "premier-demarrage"));
+    }
+
+    private static Lot lot(Lecteur l, String p, String id, int rang) {
+        double poids = l.reel(p + ".poids", 0, 1_000_000);
+        List<Lot.Objet> objets = new ArrayList<>();
+        for (String o : l.textesFacultatifs(p + ".objets")) {
+            String[] mots = o.trim().split("\\s+");
+            Material m = Material.matchMaterial(mots[0]);
+            if (m == null || air(m)) {
+                throw new IllegalArgumentException("« " + p + ".objets » : « " + mots[0] + " » n'est pas un objet du jeu");
+            }
+            int n = 1;
+            if (mots.length > 1) {
+                try {
+                    n = Integer.parseInt(mots[1]);
+                } catch (NumberFormatException e) {
+                    n = -1;
+                }
+            }
+            if (n < 1 || n > 6400 || mots.length > 2) {
+                throw new IllegalArgumentException("« " + p + ".objets » : « " + o + " », écrire « MATERIAU nombre » (GRASS_BLOCK 32)");
+            }
+            objets.add(new Lot.Objet(m, n));
+        }
+        return new Lot(id, poids, l.texteFacultatif(p + ".ligne"), commandes(l, p + ".commandes"), List.copyOf(objets),
+                l.texteFacultatif(p + ".sauf-permission").trim(), l.texteFacultatif(p + ".sinon").trim(), l.date(p + ".du"), l.date(p + ".au"), rang);
+    }
+
+    private static List<String> commandes(Lecteur l, String cle) {
+        List<String> out = new ArrayList<>();
+        for (String c : l.textesFacultatifs(cle)) {
+            String t = c.trim();
+            if (t.startsWith("/")) {
+                t = t.substring(1);
+            }
+            if (!t.isEmpty()) {
+                out.add(t);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static List<Partie> parties(Lecteur l, String cle) {
+        List<Partie> out = new ArrayList<>();
+        List<?> brut = l.listeFacultative(cle);
+        for (int i = 0; i < brut.size(); i++) {
+            out.add(partie(cle + "[" + (i + 1) + "]", brut.get(i)));
+        }
+        return List.copyOf(out);
+    }
+
+    private static Partie partie(String chemin, Object brut) {
+        if (!(brut instanceof Map<?, ?> m)) {
+            throw new IllegalArgumentException("« " + chemin + " » : une liste de réglages (objet, taille, ...)");
+        }
+        String objet = chaine(m.get("objet")), tete = chaine(m.get("tete")), bloc = chaine(m.get("bloc")), modele = chaine(m.get("modele"));
+        int sources = (objet.isEmpty() ? 0 : 1) + (tete.isEmpty() ? 0 : 1) + (bloc.isEmpty() ? 0 : 1);
+        if (sources != 1) {
+            throw new IllegalArgumentException("« " + chemin + " » : « objet », « tete » ou « bloc », un seul des trois");
+        }
+        Material materiau = null;
+        if (!objet.isEmpty()) {
+            materiau = Material.matchMaterial(objet);
+            if (materiau == null || air(materiau)) {
+                throw new IllegalArgumentException("« " + chemin + ".objet » : « " + objet + " » n'est pas un objet du jeu");
+            }
+        }
+        String donneesBloc = bloc.isEmpty() ? null : nomBloc(bloc);
+        if (!modele.isEmpty() && NamespacedKey.fromString(modele) == null) {
+            throw new IllegalArgumentException("« " + chemin + ".modele » : « " + modele + " » n'est pas un nom de modèle (monpack:caisse)");
+        }
+        String c = chaine(m.get("transformation")).isEmpty() ? "FIXED" : chaine(m.get("transformation")).toUpperCase(Locale.ROOT);
+        ItemDisplay.ItemDisplayTransform contexte;
+        try {
+            contexte = ItemDisplay.ItemDisplayTransform.valueOf(c);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("« " + chemin + ".transformation » : « " + c + " » n'existe pas (FIXED, GROUND, HEAD, GUI, NONE...)");
+        }
+        Object d = m.get("decalage"), a = m.get("angle"), taille = m.get("taille");
+        float tx, ty, tz;
+        if (taille instanceof Map<?, ?> axes) {
+            tx = nombre(axes.get("x"), 1, 0.001, 64, chemin + ".taille.x");
+            ty = nombre(axes.get("y"), 1, 0.001, 64, chemin + ".taille.y");
+            tz = nombre(axes.get("z"), 1, 0.001, 64, chemin + ".taille.z");
+        } else if (taille == null || taille instanceof Number) {
+            tx = ty = tz = nombre(taille, 1, 0.001, 64, chemin + ".taille");
+        } else {
+            throw new IllegalArgumentException("« " + chemin + ".taille » : un nombre, ou x, y et z");
+        }
+        return new Partie(materiau, tete, donneesBloc, modele, contexte, tx, ty, tz,
+                nombre(sous(d, "x"), 0, -64, 64, chemin + ".decalage.x"), nombre(sous(d, "y"), 0, -64, 64, chemin + ".decalage.y"),
+                nombre(sous(d, "z"), 0, -64, 64, chemin + ".decalage.z"),
+                nombre(sous(a, "x"), 0, -360, 360, chemin + ".angle.x"), nombre(sous(a, "y"), 0, -360, 360, chemin + ".angle.y"),
+                nombre(sous(a, "z"), 0, -360, 360, chemin + ".angle.z"));
+    }
+
+    /** Le nom complet d'un bloc (minecraft:purple_stained_glass) ; le serveur le vérifie au chargement. */
+    static String nomBloc(String texte) {
+        String t = texte.trim().toLowerCase(Locale.ROOT);
+        return t.contains(":") ? t : "minecraft:" + t;
+    }
+
+    /** Un bloc du jeu, ou une erreur qui cite la clé : à n'appeler qu'avec un serveur. */
+    static BlockData blocDe(String nom, String cle) {
+        try {
+            BlockData b = Bukkit.createBlockData(nom);
+            if (b.getMaterial().isAir()) {
+                throw new IllegalArgumentException();
+            }
+            return b;
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new IllegalArgumentException("« " + cle + " » : « " + nom + " » n'est pas un bloc du jeu");
+        }
+    }
+
+    /** L'air ne se montre ni ne se tient (lu par le nom : sans serveur, le registre des objets n'existe pas). */
+    private static boolean air(Material m) {
+        return m.name().endsWith("AIR");
+    }
+
+    /** Un objet du jeu qui se tient en main, ou une erreur qui cite la clé : à n'appeler qu'avec un serveur. */
+    private static void objetTenu(Material m, String cle) {
+        if (m != null && !m.isItem()) {
+            throw new IllegalArgumentException("« " + cle + " » : « " + m + " » n'est pas un objet que l'on peut tenir");
+        }
+    }
+
+    /** Vérifie, avec le serveur, que chaque bloc nommé existe et que chaque objet se tient en main. */
+    static void verifierBlocs(Reglages r) {
+        for (Sorte s : r.sortes()) {
+            for (int i = 0; i < s.modele().size(); i++) {
+                objetTenu(s.modele().get(i).objet(), "caisses." + s.id() + ".modele[" + (i + 1) + "].objet");
+            }
+            for (Lot l : s.lots()) {
+                for (Lot.Objet o : l.objets()) {
+                    objetTenu(o.materiau(), "caisses." + s.id() + ".lots." + l.id() + ".objets");
+                }
+            }
+        }
+        for (int i = 0; i < r.chute().parachute().size(); i++) {
+            objetTenu(r.chute().parachute().get(i).objet(), "chute.parachute[" + (i + 1) + "].objet");
+        }
+        for (Fusee f : r.fusees().values()) {
+            objetTenu(f.objet(), "fusees." + f.id() + ".objet");
+        }
+        objetTenu(r.editeur().outil(), "editeur.outil");
+        blocDe(r.faisceauRare().bloc(), "faisceaux.rare.bloc");
+        blocDe(r.faisceauRevelation().bloc(), "faisceaux.revelation.bloc");
+        for (Sorte s : r.sortes()) {
+            for (int i = 0; i < s.modele().size(); i++) {
+                if (s.modele().get(i).bloc() != null) {
+                    blocDe(s.modele().get(i).bloc(), "caisses." + s.id() + ".modele[" + (i + 1) + "].bloc");
+                }
+            }
+        }
+        for (int i = 0; i < r.chute().parachute().size(); i++) {
+            if (r.chute().parachute().get(i).bloc() != null) {
+                blocDe(r.chute().parachute().get(i).bloc(), "chute.parachute[" + (i + 1) + "].bloc");
+            }
+        }
+    }
+
+    private static Object sous(Object m, String cle) {
+        return m instanceof Map<?, ?> map ? map.get(cle) : null;
+    }
+
+    private static String chaine(Object o) {
+        return o == null ? "" : String.valueOf(o).trim();
+    }
+
+    private static float nombre(Object o, double defaut, double min, double max, String chemin) {
+        if (o == null) {
+            return (float) defaut;
+        }
+        if (o instanceof Number n && n.doubleValue() >= min && n.doubleValue() <= max) {
+            return n.floatValue();
+        }
+        throw new IllegalArgumentException("« " + chemin + " » : un nombre de " + min + " à " + max);
+    }
+
+    // ------------------------------------------------------------------ lecteur
+
+    /** Lit une clé dans le fichier du serveur, sinon dans celui du jar, et dit laquelle est fausse. */
+    private static final class Lecteur {
+        private final YamlConfiguration fichier, defauts;
+
+        Lecteur(YamlConfiguration fichier, YamlConfiguration defauts) {
+            this.fichier = fichier;
+            this.defauts = defauts;
+        }
+
+        private Object valeur(String cle) {
+            Object v = fichier.get(cle);
+            if (v == null) {
+                v = defauts.get(cle);
+            }
+            if (v == null) {
+                throw new IllegalArgumentException("« " + cle + " » manque");
+            }
+            return v;
+        }
+
+        /** Les clés d'une section du fichier du serveur (celle du jar s'il n'en a pas), dans leur ordre. */
+        List<String> cles(String cle) {
+            ConfigurationSection s = fichier.getConfigurationSection(cle);
+            if (s == null && !fichier.contains(cle)) {
+                s = defauts.getConfigurationSection(cle);
+            }
+            return s == null ? List.of() : new ArrayList<>(s.getKeys(false));
+        }
+
+        boolean bool(String cle) {
+            if (valeur(cle) instanceof Boolean b) {
+                return b;
+            }
+            throw new IllegalArgumentException("« " + cle + " » : true ou false");
+        }
+
+        int entier(String cle, int min, int max) {
+            if (valeur(cle) instanceof Number n && n.doubleValue() == n.intValue() && n.intValue() >= min && n.intValue() <= max) {
+                return n.intValue();
+            }
+            throw new IllegalArgumentException("« " + cle + " » : un nombre entier de " + min + " à " + max);
+        }
+
+        float reel(String cle, double min, double max) {
+            if (valeur(cle) instanceof Number n && n.doubleValue() >= min && n.doubleValue() <= max) {
+                return n.floatValue();
+            }
+            throw new IllegalArgumentException("« " + cle + " » : un nombre de " + min + " à " + max);
+        }
+
+        long millis(String cle) {
+            long v = Duree.millis(valeur(cle), cle);
+            if (v < 0) {
+                throw new IllegalArgumentException("« " + cle + " » : une durée positive");
+            }
+            return v;
+        }
+
+        /** Une durée lue en ticks, entre min et max ticks. */
+        int duree(String cle, int min, int max) {
+            int t = Duree.ticks(valeur(cle), cle);
+            if (t < min || t > max) {
+                throw new IllegalArgumentException("« " + cle + " » : entre " + Duree.phrase(min * 50L) + " et " + Duree.phrase(max * 50L));
+            }
+            return t;
+        }
+
+        String texte(String cle) {
+            return String.valueOf(valeur(cle));
+        }
+
+        /** Un texte qui peut manquer : vide alors. */
+        String texteFacultatif(String cle) {
+            Object v = fichier.get(cle);
+            if (v == null && !fichier.contains(cle)) {
+                v = defauts.get(cle);
+            }
+            return v == null ? "" : String.valueOf(v);
+        }
+
+        /** Une date AAAA-MM-JJ qui peut manquer : null alors. */
+        LocalDate date(String cle) {
+            String s = texteFacultatif(cle).trim();
+            if (s.isEmpty()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(s);
+            } catch (DateTimeParseException e) {
+                throw new IllegalArgumentException("« " + cle + " » : une date comme 2026-12-01");
+            }
+        }
+
+        List<?> listeFacultative(String cle) {
+            Object v = fichier.get(cle);
+            if (v == null && !fichier.contains(cle)) {
+                v = defauts.get(cle);
+            }
+            if (v == null) {
+                return List.of();
+            }
+            if (v instanceof List<?> liste) {
+                return liste;
+            }
+            throw new IllegalArgumentException("« " + cle + " » : une liste");
+        }
+
+        /** Une liste de textes qui peut être vide, et alors écrite sans rien après les deux points. */
+        List<String> textesFacultatifs(String cle) {
+            List<String> out = new ArrayList<>();
+            for (Object o : listeFacultative(cle)) {
+                out.add(String.valueOf(o));
+            }
+            return out;
+        }
+
+        /** « nom volume hauteur » (block.barrel.open 1 1), ou vide pour aucun son. */
+        Son son(String cle) {
+            String s = texte(cle).trim();
+            if (s.isEmpty()) {
+                return Son.AUCUN;
+            }
+            String[] mots = s.split("\\s+");
+            if (NamespacedKey.fromString(mots[0].toLowerCase(Locale.ROOT)) == null || mots.length > 3) {
+                throw new IllegalArgumentException("« " + cle + " » : « nom volume hauteur », comme « block.barrel.open 1 1 »");
+            }
+            try {
+                float volume = mots.length > 1 ? Float.parseFloat(mots[1]) : 1f;
+                float hauteur = mots.length > 2 ? Float.parseFloat(mots[2]) : 1f;
+                if (volume < 0 || volume > 10 || hauteur < 0.5f || hauteur > 2f) {
+                    throw new NumberFormatException();
+                }
+                return new Son(mots[0].toLowerCase(Locale.ROOT), volume, hauteur);
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("« " + cle + " » : volume de 0 à 10, hauteur de 0.5 à 2");
+            }
+        }
+
+        Particule particule(String cle) {
+            String nom = texte(cle + ".type").trim();
+            if (nom.isEmpty()) {
+                return null;
+            }
+            Particle p;
+            try {
+                p = Particle.valueOf(nom.toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("« " + cle + ".type » : « " + nom + " » n'est pas une particule du jeu");
+            }
+            if (p.getDataType() != Void.class) {
+                throw new IllegalArgumentException("« " + cle + ".type » : la particule « " + nom + " » a besoin d'un réglage en plus (couleur, bloc...), en choisir une autre");
+            }
+            return new Particule(p, entier(cle + ".nombre", 0, 500), reel(cle + ".etalement", 0, 8));
+        }
+
+        Faisceau faisceau(String cle) {
+            String bloc = texte(cle + ".bloc").trim();
+            if (bloc.isEmpty()) {
+                throw new IllegalArgumentException("« " + cle + ".bloc » : un bloc (purple_stained_glass)");
+            }
+            return new Faisceau(nomBloc(bloc), reel(cle + ".largeur", 0.01, 4), reel(cle + ".hauteur", 1, 320));
+        }
+
+        Material objet(String cle) {
+            String s = texte(cle).trim();
+            Material m = Material.matchMaterial(s);
+            if (m == null || air(m)) {
+                throw new IllegalArgumentException("« " + cle + " » : « " + s + " » n'est pas un objet du jeu");
+            }
+            return m;
+        }
+
+        String modele(String cle) {
+            String s = texteFacultatif(cle).trim();
+            if (!s.isEmpty() && NamespacedKey.fromString(s) == null) {
+                throw new IllegalArgumentException("« " + cle + " » : « " + s + " » n'est pas un nom de modèle (monpack:fusee)");
+            }
+            return s;
+        }
+    }
+}

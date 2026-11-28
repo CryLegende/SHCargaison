@@ -1,0 +1,173 @@
+# Textes de SHCargaison.
+# Codes & et &#rrggbb, \n pour un retour à la ligne, [/commande] cliquable (texte au survol dans « survols », sinon
+# survol-commande). Les placeholders de PlaceholderAPI sont remplacés pour le joueur qui lit. Un texte vide ("") n'est
+# pas envoyé. Les mots entre accolades ({nom}, {caisses}...) sont remplis par le plugin.
+
+survol-commande: "&7Cliquez pour lancer &f{commande}"
+survols:
+  "/warp arene": "&fCliquez pour rejoindre l'arène\n&7PvP activé, inventaire conservé"
+
+# Les mots qui changent au pluriel : « 1 caisse », « 14 caisses »
+mots:
+  caisse: "caisse"
+  caisses: "caisses"
+  joueur: "joueur"
+  joueurs: "joueurs"
+
+# Le départ, à tous les joueurs : {nom}, {duree} (de toute la Cargaison), {lanceur} (fusée)
+debut:
+  serveur: "&7&l« &e&lSH &8&l» &fLa &e{nom} &ftombe dans l'arène, des caisses arrivent pendant &e{duree} &f!\n&7🔎 &fᴏʙᴊᴇᴄᴛɪꜰ : &7ʀᴀᴍᴀѕѕᴇᴢ ʟᴇ ᴘʟᴜѕ ᴅᴇ ᴄᴀɪѕѕᴇѕ &e[/warp arene]"
+  joueur: "&7&l« &e&lSH &8&l» &6{lanceur} &flance une &e{nom} &f! Des caisses tombent dans l'arène pendant &e{duree}&f.\n&7🔎 &fᴏʙᴊᴇᴄᴛɪꜰ : &7ʀᴀᴍᴀѕѕᴇᴢ ʟᴇ ᴘʟᴜѕ ᴅᴇ ᴄᴀɪѕѕᴇѕ &e[/warp arene]"
+
+# Le titre à l'écran au départ d'une vague (types.<type>.titre) : debut pour une Cargaison d'une vague, vague sinon
+titre:
+  debut:
+    titre: "&e&l{nom}"
+    sous-titre: "&fC'est parti &8• &7/warp arene"
+  vague:
+    titre: "&e&l{nom}"
+    sous-titre: "&fVague &e{vague}&f/&e{vagues} &8• &7/warp arene"
+
+vague-finie: "&7&l« &e&lSH &8&l» &fLa &evague {vague} &fest terminée, la &evague {suivante} &ftombe dans &e{pause} &f!\n&7🔎 &fᴏʙᴊᴇᴄᴛɪꜰ : &7ʀᴀᴍᴀѕѕᴇᴢ ʟᴇ ᴘʟᴜѕ ᴅᴇ ᴄᴀɪѕѕᴇѕ &e[/warp arene]"
+# Aux joueurs de l'arène, quand les dernières caisses s'illuminent
+revelation: "&7&l« &e&lSH &8&l» &fLes &e{restantes} &fdernières caisses s'illuminent, trouvez-les !"
+arret: "&7&l« &c&lSH &8&l» &fLa Cargaison a été arrêtée."
+
+# La fin : « tous » à tout le serveur, « perso » à chaque joueur qui a ouvert une caisse, « meilleur » au premier avant
+# ses récompenses (types.<type>.meilleur-collecteur). {podium} : une des lignes podium-1 à podium-3.
+fin:
+  tous: "&7&l« &e&lSH &8&l» &fLa &e{nom} &fest terminée, &e{caisses} &fouvertes par &e{joueurs}&f.\n{podium}"
+  podium-1: "&6🏆 &e1er {premier} &7avec &f{premier-caisses}"
+  podium-2: "&6🏆 &e1er {premier} &7avec &f{premier-caisses}&7, &f2e {deuxieme} &7avec &f{deuxieme-caisses}"
+  podium-3: "&6🏆 &e1er {premier} &7avec &f{premier-caisses}&7, &f2e {deuxieme} &7avec &f{deuxieme-caisses}&7, &f3e {troisieme} &7avec &f{troisieme-caisses}"
+  aucun: "&7&l« &e&lSH &8&l» &fLa &e{nom} &fest terminée, personne n'a ouvert de caisse."
+  perso: "&8 • &7Vous avez ouvert &e{caisses}&7, vous finissez &e{place}&7."
+  meilleur: "&7&l« &a&lSH &8&l» &a{nom} &8• &7meilleur collecteur avec {caisses}"
+  premier: "1er"
+  suffixe: "e"
+
+# Une caisse ouverte : le titre, puis une ligne par lot (puce + caisses.<sorte>.lots.<lot>.ligne)
+caisse:
+  titre: "&7&l« &a&lSH &8&l» &a{source} &8• &7caisse ouverte"
+  # La source d'une caisse d'une Cargaison lancée par un joueur ; vide : le nom de la sorte seul
+  source-lanceur: "{nom} de {lanceur}"
+  puce: "&8 • "
+  # Barre d'action : trop tôt après la caisse précédente ; une caisse rare qu'un autre ouvre déjà
+  delai: "&7Encore &e{temps} &7avant une autre caisse"
+  prise: "&e{joueur} &7ouvre déjà cette caisse"
+
+# Ouverture d'une caisse rare, dans la barre d'action
+rare:
+  ouverture: "&dOuverture {barre}"
+  barre-pleine: "&d▮"
+  barre-vide: "&8▮"
+  interrompue: "&cOuverture interrompue"
+
+# Les étiquettes au-dessus des caisses, une ligne par élément. <sorte>-lanceur : celle d'une Cargaison lancée par un
+# joueur ({lanceur}). ouverture : pendant qu'un joueur ouvre une caisse rare ({joueur}).
+etiquette:
+  ordinaire:
+    - "&6&l« &e&lCARGAISON &6&l»"
+    - "&7(Clic droit)"
+  ordinaire-lanceur:
+    - "&6&l« &e&lCAISSE DE {lanceur} &6&l»"
+    - "&7(Clic droit)"
+  rare:
+    - "&5&l« &d&lCARGAISON RARE &5&l»"
+    - "&7(Clic droit, 3 secondes)"
+  rare-lanceur:
+    - "&5&l« &d&lCAISSE RARE DE {lanceur} &5&l»"
+    - "&7(Clic droit, 3 secondes)"
+  ouverture:
+    - "&d{joueur} &7ouvre la caisse..."
+
+# Le nom au-dessus de la statue du lanceur
+statue:
+  titre: "&e&lCargaison de {lanceur}"
+
+# %shcargaison_barre%, pour la barre du haut (TAB) : {nom}, {restantes}, {temps}, {largage}, {vague}, {vagues},
+# {suivante}, {mes} (caisses du joueur), {lanceur}
+barre:
+  en-cours: "&e&l{nom} &8• &f{restantes} &7caisses restantes &8• &f{temps} &8• &7vos caisses &f{mes} &8• &7/warp arene"
+  en-cours-largage: "&e&l{nom} &8• &f{restantes} &7caisses &8• &7largage dans &f{largage} &8• &7vos caisses &f{mes} &8• &7/warp arene"
+  pause: "&e&l{nom} &8• &7vague &f{suivante}&7/&f{vagues} &7dans &f{temps} &8• &7/warp arene"
+
+placeholders:
+  # %shcargaison_top_1% à _3%
+  top: "{joueur} &7{caisses}"
+
+# /cargaison
+commande:
+  en-cours: "&7&l« &e&lSH &8&l» &fLa &e{nom} &fest en cours, &e{restantes} &fcaisses à prendre, &e{temps} &frestantes. Vous en avez ouvert &e{mes}&f. &e[/warp arene]"
+  pause: "&7&l« &e&lSH &8&l» &fLa vague &e{suivante} &fde la &e{nom} &ftombe dans &e{temps}&f. &e[/warp arene]"
+  prochaine: "&7&l« &e&lSH &8&l» &fPas de Cargaison en cours, elle tombe chaque jour dans l'arène."
+  stats: "&8 • &7Vous avez ouvert &e{total} caisses&7, dont &d{rares} rares&7. Record &e{meilleure}&7, &e{victoires} &7fois premier."
+  stats-aucune: "&8 • &7Vous n'avez encore ouvert aucune caisse."
+
+# Les fusées de Cargaison
+fusee:
+  objet:
+    nom: "&e&lFusée de Cargaison"
+    lore:
+      - "&7Clic droit pour lancer une"
+      - "&e{nom} &7dans l'arène."
+      - ""
+      - "&8Au moins {minimum} joueurs connectés"
+  lancee: "&7&l« &a&lSH &8&l» &fVotre fusée est partie, la &e{nom} &ftombe dans l'arène ! &e[/warp arene]"
+  en-cours: "&7&l« &6&lSH &8&l» &fUne Cargaison est déjà en cours ou prévue, gardez votre fusée pour plus tard."
+  joueurs: "&7&l« &6&lSH &8&l» &fIl faut au moins &e{minimum} joueurs &fconnectés (&e{connectes} &fen ce moment)."
+  delai: "&7&l« &6&lSH &8&l» &fUne Cargaison de joueur vient d'avoir lieu, réessayez dans &e{temps}&f."
+  refus: "&7&l« &c&lSH &8&l» &fLa Cargaison n'a pas pu partir, votre fusée vous reste."
+  permission: "&7&l« &c&lSH &8&l» &fVous ne pouvez pas utiliser cette fusée."
+  recue: "&7&l« &a&lSH &8&l» &aCargaison &8• &7fusée reçue\n&8 • &e+1 Fusée de Cargaison"
+  recues: "&7&l« &a&lSH &8&l» &aCargaison &8• &7fusées reçues\n&8 • &e+{nombre} Fusées de Cargaison"
+
+# Le mode éditeur des emplacements
+editeur:
+  entree: "&7&l« &a&lSH &8&l» &fMode éditeur, &e{nombre} &femplacements. Clic droit sur un bloc avec l'outil pour en poser un, clic gauche sur une marque pour la retirer. &e[/shcargaison edit] &fpour sortir."
+  sortie: "&7&l« &a&lSH &8&l» &fMode éditeur fermé, &e{nombre} &femplacements."
+  ajoute: "&7&l« &a&lSH &8&l» &fEmplacement &e{numero} &fajouté &7({position})&f, &e{nombre} &fen tout."
+  retire: "&7&l« &6&lSH &8&l» &fEmplacement &e{numero} &fretiré &7({position})&f, &e{nombre} &fen tout."
+  deja: "&7Il y a déjà un emplacement sur ce bloc"
+  aide: "&7Clic gauche sur la marque pour retirer cet emplacement"
+  mauvais-monde: "&7&l« &c&lSH &8&l» &fLes caisses tombent dans le monde &e{monde}&f."
+  numero: "&a&l{numero}"
+  outil:
+    nom: "&a&lOutil des emplacements"
+    lore:
+      - "&7Clic droit sur un bloc pour poser un emplacement"
+      - "&7Clic gauche sur une marque pour la retirer"
+
+# /shcargaison
+admin:
+  usage: "&7&l« &e&lSH &8&l» &7Usage &f/shcargaison <{commandes}>"
+  inconnue: "&7&l« &f&lSH &8&l» &fCommande inconnue, essayez autre chose."
+  start: "&7&l« &a&lSH &8&l» &fLa &e{nom} &fest lancée."
+  attente: "&7&l« &e&lSH &8&l» &fUne Cargaison est en cours, la &e{nom} &fpartira juste après."
+  deja-attente: "&7&l« &6&lSH &8&l» &fUne Cargaison attend déjà la fin de celle en cours."
+  monde-absent: "&7&l« &c&lSH &8&l» &fLe monde &e{monde} &fn'est pas chargé."
+  sans-emplacement: "&7&l« &c&lSH &8&l» &fAucun emplacement de caisse, posez-en avec &e[/shcargaison edit]&f."
+  pas-assez: "&7&l« &6&lSH &8&l» &fPas assez de joueurs connectés, il en faut au moins &e{minimum}&f."
+  stop: "&7&l« &a&lSH &8&l» &fCargaison arrêtée."
+  rien: "&7&l« &6&lSH &8&l» &fAucune Cargaison en cours."
+  type-inconnu: "&7&l« &c&lSH &8&l» &fType inconnu &e{type}&f, les types sont &e{types}&f."
+  caisse-inconnue: "&7&l« &c&lSH &8&l» &fCaisse inconnue &e{caisse}&f, les caisses sont &e{caisses}&f."
+  fusee-inconnue: "&7&l« &c&lSH &8&l» &fFusée inconnue &e{fusee}&f, les fusées sont &e{fusees}&f."
+  sans-fusee: "&7&l« &c&lSH &8&l» &fAucune fusée dans config.yml (fusees)."
+  hors-ligne: "&7&l« &c&lSH &8&l» &e{joueur} &fn'est pas connecté."
+  fusee-donnee: "&7&l« &a&lSH &8&l» &e{nombre} &ffusée(s) donnée(s) à &e{joueur}&f."
+  statue: "&7&l« &a&lSH &8&l» &fLa statue se tiendra ici &7({position})&f."
+  joueur-seulement: "&7&l« &c&lSH &8&l» &fÀ faire en jeu."
+  arrete: "&7&l« &c&lSH &8&l» &fLe plugin ne tourne pas, voir /shcargaison info."
+  arrete-raison: "&7&l« &c&lSH &8&l» &fAucun affichage, {raison}."
+  reload-ok: "&7&l« &a&lSH &8&l» &fFichiers rechargés."
+  reload-erreur: "&7&l« &c&lSH &8&l» &fRien n'a changé, &e{fichier} &fa une erreur, {erreur}"
+  ecriture: "&7&l« &c&lSH &8&l» &e{fichier} &fn'a pas pu être écrit, {erreur}"
+  info: "&7&l« &e&lSH &8&l» &f{etat} &8• &e{emplacements} &femplacements &8• &fstatue &e{statue} &8• &e{joueurs} &fjoueurs suivis &8• &e{editeurs} &féditeur(s)"
+  info-calme: "Aucune Cargaison en cours"
+  info-sans-statue: "non placée"
+  info-cout: "&8 • &fTemps sur le fil principal &e{moyenne} µs &fpar tick en moyenne (&e{par-joueur} µs &fpar joueur connecté), pire &e{pire} µs&f, &e{paquets} &fpaquets par seconde."
+  info-erreurs: "&8 • &c{erreurs} erreur(s), voir la console."
+  lots-titre: "&7&l« &e&lSH &8&l» &e{nom} &7({caisse}, {lots} lots par caisse, {part} % des caisses)"
+  lots-ligne: "&8 • &f{chance} % &8- &7{quoi} &8(poids {poids})"
+  lots-ligne-hors: "&8 • &80 % &8- &7{quoi} &8(hors de ses dates)"

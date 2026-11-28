@@ -1,0 +1,153 @@
+package org.Cry_Legende.sHCargaison;
+
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Objects;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ReglagesTest {
+
+    private static YamlConfiguration jar(String nom) {
+        return YamlConfiguration.loadConfiguration(new InputStreamReader(
+                Objects.requireNonNull(ReglagesTest.class.getClassLoader().getResourceAsStream(nom)), StandardCharsets.UTF_8));
+    }
+
+    private static Reglages lire(String yaml) throws Exception {
+        YamlConfiguration f = new YamlConfiguration();
+        f.loadFromString(yaml);
+        return Reglages.lire(f, jar("config.yml"));
+    }
+
+    @Test
+    void laConfigDuJarSeLit() {
+        Reglages r = Reglages.lire(new YamlConfiguration(), jar("config.yml"));
+        assertEquals("arene", r.monde());
+        assertEquals(3, r.types().size());
+        Reglages.Type double_ = r.type("double");
+        assertEquals(2, double_.vagues());
+        assertEquals(1200, double_.pause());
+        assertEquals(6000, double_.duree());
+        assertEquals(4, double_.largages());
+        assertEquals(1200, double_.entreLargages());
+        assertEquals(2, r.sortes().size());
+        assertEquals("ordinaire", r.sortes().get(0).id());
+        assertEquals(60, r.sortes().get(1).ouverture());
+        assertTrue(r.sortes().get(1).faisceau());
+        assertEquals(50, r.chute().duree());
+        assertEquals(5, r.statue().tempo());
+        assertEquals("minecraft:purple_stained_glass", r.faisceauRare().bloc());
+        assertEquals("mini", r.fusees().get("mini").type());
+        assertTrue(r.chute().parachute().stream().anyMatch(Reglages.Partie::lanceur));
+    }
+
+    @Test
+    void lesMessagesDuJarOntToutesLesCles() {
+        YamlConfiguration m = jar("messages.yml");
+        for (String cle : new String[] {"debut.serveur", "debut.joueur", "titre.debut.titre", "titre.vague.sous-titre", "vague-finie",
+                "revelation", "arret", "fin.tous", "fin.podium-1", "fin.podium-2", "fin.podium-3", "fin.aucun", "fin.perso", "fin.meilleur",
+                "fin.premier", "fin.suffixe", "caisse.titre", "caisse.puce", "caisse.delai", "caisse.prise", "rare.ouverture", "rare.barre-pleine",
+                "rare.barre-vide", "rare.interrompue", "statue.titre", "barre.en-cours", "barre.en-cours-largage", "barre.pause",
+                "placeholders.top", "commande.en-cours", "commande.pause", "commande.prochaine", "commande.stats", "commande.stats-aucune",
+                "fusee.objet.nom", "fusee.lancee", "fusee.en-cours", "fusee.joueurs", "fusee.delai", "fusee.refus", "fusee.permission",
+                "fusee.recue", "fusee.recues", "editeur.entree", "editeur.sortie", "editeur.ajoute", "editeur.retire", "editeur.deja",
+                "editeur.aide", "editeur.mauvais-monde", "editeur.numero", "editeur.outil.nom", "admin.usage", "admin.inconnue",
+                "admin.start", "admin.attente", "admin.deja-attente", "admin.monde-absent", "admin.sans-emplacement", "admin.pas-assez",
+                "admin.stop", "admin.rien", "admin.type-inconnu", "admin.caisse-inconnue", "admin.fusee-inconnue", "admin.sans-fusee",
+                "admin.hors-ligne", "admin.fusee-donnee", "admin.statue", "admin.joueur-seulement", "admin.arrete", "admin.arrete-raison",
+                "admin.reload-ok", "admin.reload-erreur", "admin.ecriture", "admin.info", "admin.info-calme", "admin.info-sans-statue",
+                "admin.info-cout", "admin.info-erreurs", "admin.lots-titre", "admin.lots-ligne", "admin.lots-ligne-hors", "mots.caisse",
+                "mots.caisses", "mots.joueur", "mots.joueurs", "caisse.source-lanceur"}) {
+            assertTrue(m.contains(cle), "messages.yml : « " + cle + " » manque");
+        }
+        for (String liste : new String[] {"etiquette.ordinaire", "etiquette.rare", "etiquette.ouverture", "etiquette.ordinaire-lanceur",
+                "etiquette.rare-lanceur", "fusee.objet.lore", "editeur.outil.lore"}) {
+            assertTrue(m.isList(liste), "messages.yml : « " + liste + " » doit être une liste");
+        }
+    }
+
+    @Test
+    void lesErreursCitentLaCle() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> lire("""
+                types:
+                  cargaison:
+                    nom: "Cargaison"
+                    vagues: 1
+                    pause: 60s
+                    duree: 1m
+                    caisses-min: 10
+                    caisses-max: 20
+                    largages: 4
+                    entre-largages: 30s
+                    joueurs-minimum: 1
+                    titre: true
+                """));
+        assertTrue(e.getMessage().contains("types.cargaison"), e.getMessage());
+        e = assertThrows(IllegalArgumentException.class, () -> lire("""
+                chute:
+                  duree: 4s
+                """));
+        assertTrue(e.getMessage().contains("chute.duree"), e.getMessage());
+        e = assertThrows(IllegalArgumentException.class, () -> lire("""
+                caisses:
+                  ordinaire:
+                    part: 100
+                    nom: "Cargaison"
+                    lots-par-caisse: 4
+                    ouverture: 0s
+                    faisceau: false
+                    modele:
+                      - objet: CHEST
+                    lots:
+                      titre:
+                        poids: 1
+                        sinon: absent
+                """));
+        assertTrue(e.getMessage().contains("sinon"), e.getMessage());
+        e = assertThrows(IllegalArgumentException.class, () -> lire("""
+                fusees:
+                  grosse:
+                    type: geante
+                    objet: FIREWORK_ROCKET
+                    brille: true
+                    joueurs-minimum: 1
+                    delai: 1m
+                """));
+        assertTrue(e.getMessage().contains("fusees.grosse.type"), e.getMessage());
+    }
+
+    @Test
+    void unLotSeLitEnEntier() throws Exception {
+        Reglages r = lire("""
+                caisses:
+                  ordinaire:
+                    part: 100
+                    nom: "Cargaison"
+                    lots-par-caisse: 2
+                    ouverture: 0s
+                    faisceau: false
+                    modele:
+                      - objet: CHEST
+                    lots:
+                      noel:
+                        poids: 12.5
+                        ligne: "&b+5 Flocons"
+                        commandes:
+                          - "/shchristmaspresents flocons {joueur} 5 cargaison"
+                        objets:
+                          - "SNOWBALL 16"
+                        du: "2026-12-01"
+                        au: "2027-01-04"
+                """);
+        Lot l = r.sorte("ordinaire").lots().get(0);
+        assertEquals(12.5, l.poids(), 1e-9);
+        assertEquals("shchristmaspresents flocons {joueur} 5 cargaison", l.commandes().get(0));
+        assertEquals(16, l.objets().get(0).nombre());
+        assertEquals(java.time.LocalDate.of(2027, 1, 4), l.au());
+    }
+}

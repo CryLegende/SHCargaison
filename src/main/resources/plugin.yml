@@ -1,0 +1,70 @@
+name: SHCargaison
+version: '${project.version}'
+main: org.Cry_Legende.sHCargaison.SHCargaison
+api-version: '1.21'
+author: Cry_Legende
+description: La Cargaison, des caisses qui tombent du ciel dans l'arène, affichées par paquets, lancées par le serveur ou par un joueur avec une fusée.
+softdepend:
+  - PlaceholderAPI
+  - SHLogs
+
+commands:
+  cargaison:
+    description: La Cargaison en cours ou la prochaine, et vos statistiques.
+    usage: /<command>
+    aliases:
+      - carg
+      - envoy
+      - envoys
+  shcargaison:
+    description: Administration de SHCargaison.
+    usage: /<command> <start|stop|edit|lots|flare|statue|info|reload>
+    aliases:
+      - crazyenvoys
+
+permissions:
+  shcargaison.use:
+    description: /cargaison et ouvrir les caisses.
+    default: true
+  shcargaison.fusee:
+    description: Utiliser une fusée de Cargaison.
+    default: true
+  shcargaison.bypass:
+    description: Ouvrir sans délai entre deux caisses, et en créatif.
+    default: op
+  shcargaison.admin:
+    description: Toutes les sous-commandes de /shcargaison.
+    default: op
+    children:
+      shcargaison.admin.start: true
+      shcargaison.admin.stop: true
+      shcargaison.admin.edit: true
+      shcargaison.admin.lots: true
+      shcargaison.admin.flare: true
+      shcargaison.admin.statue: true
+      shcargaison.admin.info: true
+      shcargaison.admin.reload: true
+  shcargaison.admin.start:
+    description: Lancer une Cargaison.
+    default: op
+  shcargaison.admin.stop:
+    description: Arrêter la Cargaison en cours.
+    default: op
+  shcargaison.admin.edit:
+    description: Le mode éditeur des emplacements.
+    default: op
+  shcargaison.admin.lots:
+    description: Voir la vraie chance de chaque lot.
+    default: op
+  shcargaison.admin.flare:
+    description: Donner des fusées de Cargaison.
+    default: op
+  shcargaison.admin.statue:
+    description: Placer la statue du lanceur.
+    default: op
+  shcargaison.admin.info:
+    description: Voir l'état et le temps pris par le plugin.
+    default: op
+  shcargaison.admin.reload:
+    description: Recharger config.yml, messages.yml et emplacements.yml.
+    default: op
