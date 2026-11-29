@@ -33,8 +33,8 @@ vague-finie: "&7&l« &e&lSH &8&l» &fLa &evague {vague} &fest terminée, la &eva
 revelation: "&7&l« &e&lSH &8&l» &fLes dernières caisses s'illuminent, &e{caisses} &fà trouver !"
 arret: "&7&l« &c&lSH &8&l» &fLa Cargaison a été arrêtée."
 
-# La fin : « tous » à tout le serveur, « perso » à chaque joueur qui a ouvert une caisse, « meilleur » au premier avant
-# ses récompenses (types.<type>.meilleur-collecteur). {podium} : une des lignes podium-1 à podium-3.
+# La fin : « tous » à tout le serveur, « perso » et une ligne de record à chaque joueur qui a ouvert une caisse, « meilleur »
+# au premier avant ses récompenses (types.<type>.meilleur-collecteur). {podium} : une des lignes podium-1 à podium-3.
 fin:
   tous: "&7&l« &e&lSH &8&l» &fLa &e{nom} &fest terminée, &e{caisses} &fouvertes par &e{joueurs}&f.\n{podium}"
   podium-1: "&6🏆 &e1er {premier} &7avec &f{premier-caisses}"
@@ -42,6 +42,12 @@ fin:
   podium-3: "&6🏆 &e1er {premier} &7avec &f{premier-caisses}&7, &f2e {deuxieme} &7avec &f{deuxieme-caisses}&7, &f3e {troisieme} &7avec &f{troisieme-caisses}"
   aucun: "&7&l« &e&lSH &8&l» &fLa &e{nom} &fest terminée, personne n'a ouvert de caisse."
   perso: "&8 • &7Vous avez ouvert &e{caisses}&7, vous finissez &e{place}&7."
+  # Sous « perso », une seule ligne sur le record du joueur (le plus de caisses en une Cargaison, gardé dans joueurs.yml) :
+  # record battu ({caisses} : « 14 caisses », {avant} : l'ancien record en nombre), premier record, record pas battu
+  # ({record} : « 12 caisses »). Vide : aucune ligne.
+  record-nouveau: "&8 • &6&lNouveau record ! &e{caisses}&7, contre &e{avant} &7avant."
+  record-premier: "&8 • &7Votre record démarre à &e{caisses}&7."
+  record-actuel: "&8 • &7Votre record est &e{record}&7."
   meilleur: "&7&l« &a&lSH &8&l» &a{nom} &8• &7meilleur collecteur avec {caisses}"
   premier: "1er"
   suffixe: "e"

@@ -800,6 +800,8 @@ final class Moteur implements Listener {
                     "podium", podiumTexte);
             for (int i = 0; i < podium.size(); i++) {
                 Evenement.Compte c = podium.get(i);
+                // son record d'avant, lu avant que cette Cargaison ne l'écrase
+                int recordAvant = joueurs.fiche(c.id).meilleure();
                 joueurs.fin(c.id, c.nom, c.caisses, i == 0);
                 int rang = i + 1;
                 // les lignes personnelles partent par paquets de REVUES_PAR_TICK joueurs, sur les ticks suivants
@@ -807,6 +809,10 @@ final class Moteur implements Listener {
                     Player p = Bukkit.getPlayer(c.id);
                     if (p != null) {
                         t.envoyer(p, "fin.perso", "caisses", t.caisses(c.caisses), "place", place(rang), "rares", Integer.toString(c.rares));
+                        String record = RecordCaisses.cle(recordAvant, c.caisses);
+                        if (!record.isEmpty()) {
+                            t.envoyer(p, record, "caisses", t.caisses(c.caisses), "avant", Integer.toString(recordAvant), "record", t.caisses(recordAvant));
+                        }
                     }
                 });
             }
