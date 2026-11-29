@@ -37,6 +37,12 @@ final class Vue {
     final BitSet marques = new BitSet();
     /** Dernier tick où un de ses clics a compté : un clic droit arrive en deux paquets. */
     long dernierClic = -1;
+    /** Joueur Bedrock : il ouvre une caisse rare sans garder le clic. */
+    boolean bedrock;
+    /** Pas de nouveau sous-titre ni de son de refus avant ces ticks : un clic gardé arrive tous les 4 ticks. */
+    long prochainSousTitre, prochainRefus;
+    /** Le délai jusqu'à sa prochaine caisse, affiché en barre d'action (millisecondes) ; finDelai 0 = rien à afficher. */
+    long debutDelai, finDelai;
 
     Vue(Player joueur, int tour) {
         this.joueur = joueur;

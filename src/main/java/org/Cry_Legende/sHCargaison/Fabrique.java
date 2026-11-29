@@ -43,9 +43,12 @@ final class Fabrique {
     /** Hauteur d'une ligne d'étiquette (10 pixels de texte, à 1/40 de bloc) et l'écart entre le texte et le faisceau. */
     private static final double LIGNE_TEXTE = 0.25, ECART_FAISCEAU = 0.15;
 
-    /** Ce qu'un display envoie, fait une fois : son type, ses données, son objet, et les changements de ses poses. */
+    /**
+     * Ce qu'un display envoie, fait une fois : son type, ses données, son objet, les changements de ses poses, et sa lueur de
+     * dernière caisse (null s'il n'en a pas).
+     */
     private record Gabarit(Object type, List<?> donnees, List<?> objet, List<?> levee, List<?> repos, List<?> pop, List<?> fin,
-                           List<?> repli) {
+                           List<?> repli, List<?> revele) {
     }
 
     private final Pont pont;
@@ -53,12 +56,15 @@ final class Fabrique {
     private final Textes textes;
     private final World atelier;
     private final Map<String, Gabarit[]> corps = new HashMap<>();
-    private final Gabarit[] parachuteServeur;
-    private final Map<UUID, Gabarit[]> parachuteJoueur = new HashMap<>();
+    /** Le parachute de chaque sorte (à la taille de sa caisse) : celui du serveur, et celui d'un joueur (par joueur et par sorte). */
+    private final Map<String, Gabarit[]> parachuteServeur = new HashMap<>();
+    private final Map<String, Gabarit[]> parachuteJoueur = new HashMap<>();
     /** Les caisses d'une Cargaison de joueur dont le modèle a une « tete: lanceur » : par joueur et par sorte. */
     private final Map<String, Gabarit[]> corpsJoueur = new HashMap<>();
     private final Map<String, Gabarit> etiquettes = new HashMap<>();
-    private final Gabarit faisceauRare, faisceauRevelation, zone;
+    /** La zone cliquable de chaque sorte, à la taille de sa caisse. */
+    private final Map<String, Gabarit> zones = new HashMap<>();
+    private final Gabarit faisceauRare, faisceauRevelation;
     /** Un texte modèle, pour écrire l'étiquette d'une caisse rare en cours d'ouverture. */
     private final Affichage brouillon;
 
@@ -68,30 +74,32 @@ final class Fabrique {
         this.textes = textes;
         this.atelier = Bukkit.getWorlds().get(0);
         for (Reglages.Sorte s : reglages.sortes()) {
-            corps.put(s.id(), modele(s.modele(), s.ouverture(), null));
+            corps.put(s.id(), modele(s, null));
+            parachuteServeur.put(s.id(), parachute(null, s.taille()));
+            Affichage z = Affichage.zone(pont, atelier, 0, 0, 0);
+            Interaction in = z.zone();
+            in.setInteractionWidth(reglages.ecran().boiteLargeur() * s.taille());
+            in.setInteractionHeight(reglages.ecran().boiteHauteur() * s.taille());
+            in.setResponsive(true);
+            zones.put(s.id(), new Gabarit(pont.type(z.handle), pont.valeurs(z.handle), null, null, null, null, null, null, null));
         }
-        parachuteServeur = parachute(null);
         faisceauRare = faisceau(reglages.faisceauRare());
         faisceauRevelation = faisceau(reglages.faisceauRevelation());
-        Affichage z = Affichage.zone(pont, atelier, 0, 0, 0);
-        Interaction in = z.zone();
-        in.setInteractionWidth(reglages.ecran().boiteLargeur());
-        in.setInteractionHeight(reglages.ecran().boiteHauteur());
-        in.setResponsive(true);
-        zone = new Gabarit(pont.type(z.handle), pont.valeurs(z.handle), null, null, null, null, null, null);
         brouillon = etiquetteModele();
     }
 
     // ------------------------------------------------------------------ gabarits
 
     /**
-     * Les gabarits d'une sorte de caisse : sans « tete: lanceur » pour une Cargaison du serveur, avec le visage du joueur
-     * à sa place pour la sienne.
+     * Les gabarits d'une sorte de caisse, à sa taille : sans « tete: lanceur » pour une Cargaison du serveur, avec le visage
+     * du joueur à sa place pour la sienne. Une sorte avec une lueur a son contour lumineux dès le départ ; les autres
+     * prennent celle des dernières caisses à la révélation.
      */
-    private Gabarit[] modele(List<Reglages.Partie> toutes, int ouverture, PlayerProfile lanceur) {
+    private Gabarit[] modele(Reglages.Sorte s, PlayerProfile lanceur) {
         Reglages.Ecran e = reglages.ecran();
-        List<Reglages.Partie> parties = new ArrayList<>(toutes.size());
-        for (Reglages.Partie p : toutes) {
+        float k = s.taille();
+        List<Reglages.Partie> parties = new ArrayList<>(s.modele().size());
+        for (Reglages.Partie p : s.modele()) {
             if (!p.lanceur() || lanceur != null) {
                 parties.add(p);
             }
@@ -102,25 +110,36 @@ final class Fabrique {
             Affichage a = display(p, lanceur);
             Display d = a.display();
             d.setTeleportDuration(reglages.chute().duree());
-            d.setDisplayWidth(1.6f);
-            d.setDisplayHeight(1.6f);
-            portee(d, e.distance());
-            d.setTransformation(pose(p, 1f, 0f));
+            d.setDisplayWidth(1.6f * k);
+            d.setDisplayHeight(1.6f * k);
+            portee(d, Math.max(e.distance(), e.distanceRevelation()));
+            if (s.lueur() != null) {
+                d.setGlowing(true);
+                d.setGlowColorOverride(s.lueur());
+            }
+            d.setTransformation(pose(p, k, 0f));
             List<?>[] deux = pont.separer(pont.valeurs(a.handle));
             pont.changements(a.handle);
-            d.setTransformation(pose(p, 1f, LEVEE));
-            a.relancer(Math.max(1, ouverture));
+            d.setTransformation(pose(p, k, LEVEE * k));
+            a.relancer(Math.max(1, s.ouverture()));
             List<?> levee = pont.changements(a.handle);
-            d.setTransformation(pose(p, 1f, 0f));
+            d.setTransformation(pose(p, k, 0f));
             a.relancer(4);
             List<?> repos = pont.changements(a.handle);
-            d.setTransformation(pose(p, 1.15f, 0.05f));
+            d.setTransformation(pose(p, 1.15f * k, 0.05f * k));
             a.relancer(DUREE_POP);
             List<?> pop = pont.changements(a.handle);
             d.setTransformation(pose(p, 0.001f, 0f));
             a.relancer(DUREE_FIN);
             List<?> fin = pont.changements(a.handle);
-            g[i] = new Gabarit(pont.type(a.handle), deux[0], deux[1], levee, repos, pop, fin, null);
+            List<?> revele = null;
+            if (s.lueur() == null && reglages.lueurRevelation() != null) {
+                // seuls la lueur et sa couleur changent : le paquet ne touche pas à la pose du moment
+                d.setGlowing(true);
+                d.setGlowColorOverride(reglages.lueurRevelation());
+                revele = pont.changements(a.handle);
+            }
+            g[i] = new Gabarit(pont.type(a.handle), deux[0], deux[1], levee, repos, pop, fin, null, revele);
         }
         return g;
     }
@@ -137,11 +156,14 @@ final class Fabrique {
         if (lanceur == null || s.modele().stream().noneMatch(Reglages.Partie::lanceur)) {
             return g;
         }
-        return corpsJoueur.computeIfAbsent(lanceur.getId() + "|" + s.id(), k -> modele(s.modele(), s.ouverture(), lanceur));
+        return corpsJoueur.computeIfAbsent(lanceur.getId() + "|" + s.id(), k -> modele(s, lanceur));
     }
 
-    /** Le parachute : celui du serveur (sans visage), ou celui d'un joueur (son visage à la place de « tete: lanceur »). */
-    private Gabarit[] parachute(PlayerProfile lanceur) {
+    /**
+     * Le parachute, à la taille « k » de la caisse qu'il porte : celui du serveur (sans visage), ou celui d'un joueur (son
+     * visage à la place de « tete: lanceur »).
+     */
+    private Gabarit[] parachute(PlayerProfile lanceur, float k) {
         List<Reglages.Partie> parties = new ArrayList<>();
         for (Reglages.Partie p : reglages.chute().parachute()) {
             if (!p.lanceur() || lanceur != null) {
@@ -157,15 +179,15 @@ final class Fabrique {
             Affichage a = display(p, lanceur);
             Display d = a.display();
             d.setTeleportDuration(reglages.chute().duree());
-            d.setDisplayWidth(4f);
-            d.setDisplayHeight(4f);
+            d.setDisplayWidth(4f * k);
+            d.setDisplayHeight(4f * k);
             portee(d, reglages.ecran().distance());
-            d.setTransformation(pose(p, 1f, 0f));
+            d.setTransformation(pose(p, k, 0f));
             List<?>[] deux = pont.separer(pont.valeurs(a.handle));
             pont.changements(a.handle);
-            d.setTransformation(pose(p, 0.001f, 0.6f));
+            d.setTransformation(pose(p, 0.001f, 0.6f * k));
             a.relancer(DUREE_REPLI);
-            g[i] = new Gabarit(pont.type(a.handle), deux[0], deux[1], null, null, null, null, pont.changements(a.handle));
+            g[i] = new Gabarit(pont.type(a.handle), deux[0], deux[1], null, null, null, null, pont.changements(a.handle), null);
         }
         return g;
     }
@@ -179,8 +201,8 @@ final class Fabrique {
         b.setTransformation(new Transformation(new Vector3f(-l / 2, 0, -l / 2), new Quaternionf(), new Vector3f(l, f.hauteur(), l), new Quaternionf()));
         b.setDisplayWidth(Math.max(1f, l));
         b.setDisplayHeight(f.hauteur());
-        portee(b, Math.max(reglages.ecran().distanceFaisceau(), 16));
-        return new Gabarit(pont.type(a.handle), pont.valeurs(a.handle), null, null, null, null, null, null);
+        portee(b, Math.max(Math.max(reglages.ecran().distanceFaisceau(), reglages.ecran().distanceRevelation()), 16));
+        return new Gabarit(pont.type(a.handle), pont.valeurs(a.handle), null, null, null, null, null, null, null);
     }
 
     private Affichage etiquetteModele() {
@@ -194,7 +216,7 @@ final class Fabrique {
         return etiquettes.computeIfAbsent(s.id() + "|" + (nomLanceur == null ? "" : nomLanceur), k -> {
             Affichage t = etiquetteModele();
             t.texte().text(Textes.simple(String.join("\n", lignes(s, nomLanceur))));
-            return new Gabarit(pont.type(t.handle), pont.valeurs(t.handle), null, null, null, null, null, null);
+            return new Gabarit(pont.type(t.handle), pont.valeurs(t.handle), null, null, null, null, null, null, null);
         });
     }
 
@@ -229,6 +251,7 @@ final class Fabrique {
         r.corpsRepos = new Object[n];
         r.corpsPop = new Object[n];
         r.corpsFin = new Object[n];
+        r.corpsRevele = new Object[n];
         for (int i = 0; i < n; i++) {
             Gabarit g = gc[i];
             int id = pont.nouvelId(monde);
@@ -243,10 +266,12 @@ final class Fabrique {
             r.corpsRepos[i] = pont.donnees(id, g.repos);
             r.corpsPop[i] = pont.donnees(id, g.pop);
             r.corpsFin[i] = pont.donnees(id, g.fin);
+            r.corpsRevele[i] = g.revele == null ? null : pont.donnees(id, g.revele);
             ids.add(id);
         }
 
-        Gabarit[] gp = lanceur == null ? parachuteServeur : parachuteJoueur.computeIfAbsent(lanceur.getId(), k -> parachute(lanceur));
+        Gabarit[] gp = lanceur == null ? parachuteServeur.getOrDefault(c.sorte.id(), new Gabarit[0])
+                : parachuteJoueur.computeIfAbsent(lanceur.getId() + "|" + c.sorte.id(), k -> parachute(lanceur, c.sorte.taille()));
         int m = gp.length;
         r.parachute = new int[m];
         r.paraHaut = new Object[m];
@@ -268,7 +293,7 @@ final class Fabrique {
 
         Gabarit ge = etiquette(c.sorte, nomLanceur);
         r.etiquette = pont.nouvelId(monde);
-        r.etiquetteAjout = pont.apparitionType(ge.type, r.etiquette, uuid(), c.x, c.y + e.hauteurTexte(), c.z, 0f);
+        r.etiquetteAjout = pont.apparitionType(ge.type, r.etiquette, uuid(), c.x, c.y + e.hauteurTexte() * c.sorte.taille(), c.z, 0f);
         r.etiquetteDonnees = pont.donnees(r.etiquette, ge.donnees);
         r.etiquetteCourante = r.etiquetteDonnees;
         ids.add(r.etiquette);
@@ -279,6 +304,7 @@ final class Fabrique {
             ids.add(r.faisceau);
         }
 
+        Gabarit zone = zones.get(c.sorte.id());
         r.zone = pont.nouvelId(monde);
         r.zoneAjout = pont.apparitionType(zone.type, r.zone, uuid(), c.x, c.y, c.z, 0f);
         r.zoneDonnees = pont.donnees(r.zone, zone.donnees);
@@ -307,9 +333,9 @@ final class Fabrique {
     private double departFaisceau(Reglages.Sorte s, String nomLanceur) {
         int n = lignes(s, nomLanceur).size();
         if (s.ouverture() > 0) {
-            n = Math.max(n, textes.lignes("etiquette.ouverture", "joueur", "").size());
+            n = Math.max(n, textes.lignes("etiquette.ouverture", "joueur", "", "barre", "").size());
         }
-        return reglages.ecran().hauteurTexte() + LIGNE_TEXTE * n + ECART_FAISCEAU;
+        return reglages.ecran().hauteurTexte() * s.taille() + LIGNE_TEXTE * n + ECART_FAISCEAU;
     }
 
     private void poserFaisceau(Caisse.Rendu r, Caisse c, World monde, Gabarit g) {
@@ -318,9 +344,9 @@ final class Fabrique {
         r.faisceauDonnees = pont.donnees(r.faisceau, g.donnees);
     }
 
-    /** Le texte de l'étiquette pendant qu'un joueur ouvre la caisse (rare), en paquet de données. */
-    Object etiquetteOuverture(Caisse c, String nom) {
-        brouillon.texte().text(Textes.simple(String.join("\n", textes.lignes("etiquette.ouverture", "joueur", nom))));
+    /** Le texte de l'étiquette pendant qu'un joueur ouvre la caisse (rare), avec sa barre d'avancée, en paquet de données. */
+    Object etiquetteOuverture(Caisse c, String nom, String barre) {
+        brouillon.texte().text(Textes.simple(String.join("\n", textes.lignes("etiquette.ouverture", "joueur", nom, "barre", barre))));
         c.rendu.etiquetteCourante = pont.donnees(c.rendu.etiquette, pont.valeurs(brouillon.handle));
         return c.rendu.etiquetteCourante;
     }

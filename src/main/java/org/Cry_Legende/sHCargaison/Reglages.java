@@ -1,6 +1,7 @@
 package org.Cry_Legende.sHCargaison;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
@@ -20,17 +21,22 @@ import java.util.Map;
 
 /** Ce que dit config.yml, lu une fois et vérifié : une valeur fausse arrête la lecture avec la clé fautive. */
 record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute chute, Ouverture ouverture, int revelation,
-                Faisceau faisceauRare, Faisceau faisceauRevelation, Ecran ecran, Statue statue, Map<String, Fusee> fusees,
-                Sons sons, Particules particules, Editeur editeur, List<String> premierDemarrage) {
+                Color lueurRevelation, Faisceau faisceauRare, Faisceau faisceauRevelation, Ecran ecran, Statue statue,
+                Map<String, Fusee> fusees, Sons sons, Particules particules, Editeur editeur, List<String> premierDemarrage) {
 
-    /** Un type de Cargaison, lancé par /shcargaison start &lt;type&gt; ou par une fusée. */
-    record Type(String id, String nom, int vagues, int pause, int duree, int caissesMin, int caissesMax, int largages,
-                int entreLargages, int joueursMinimum, boolean titre, List<String> meilleurCollecteur, List<String> resultats) {
+    /**
+     * Un type de Cargaison, lancé par /shcargaison start &lt;type&gt; ou par une fusée. Les caisses d'une vague suivent les
+     * joueurs de l'arène : « parJoueurMin » à « parJoueurMax » caisses pour chacun (tiré une fois par vague), entre
+     * « caissesMin » et « caissesMax ». Durées en ticks.
+     */
+    record Type(String id, String nom, int vagues, int pause, int duree, double parJoueurMin, double parJoueurMax, int caissesMin,
+                int caissesMax, int entreLargages, int relance, int margeFin, double premierLargage, int joueursMinimum, boolean titre,
+                List<String> meilleurCollecteur, List<String> resultats) {
     }
 
-    /** Une sorte de caisse (ordinaire, rare...). */
-    record Sorte(String id, double part, String nom, int lotsParCaisse, int ouverture, boolean faisceau, List<Partie> modele,
-                 List<Lot> lots, Map<String, Lot> parId) {
+    /** Une sorte de caisse (ordinaire, rare...). « taille » : l'échelle du modèle ; « lueur » : son contour lumineux, ou null. */
+    record Sorte(String id, double part, String nom, int lotsParCaisse, int ouverture, boolean faisceau, float taille, Color lueur,
+                 List<Partie> modele, List<Lot> lots, Map<String, Lot> parId) {
     }
 
     /**
@@ -45,19 +51,26 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
         }
     }
 
-    /** @param duree en ticks, au plus 59 (le jeu ne fait pas glisser plus longtemps) */
-    record Chute(double hauteur, int duree, List<Partie> parachute) {
+    /**
+     * @param duree          en ticks, au plus 59 (le jeu ne fait pas glisser plus longtemps)
+     * @param presDesJoueurs chances en plus d'un emplacement pour chaque joueur à moins de « rayonJoueurs » blocs (0 : au hasard)
+     */
+    record Chute(double hauteur, int duree, List<Partie> parachute, double presDesJoueurs, double rayonJoueurs) {
     }
 
-    record Ouverture(double portee, long delaiJoueur, double eloignementMax) {
+    /**
+     * @param toleranceMaintien ticks sans clic droit du joueur qui ouvre une caisse rare avant qu'elle compte comme lâchée
+     * @param prefixeBedrock    début du pseudo des joueurs Bedrock, qui ouvrent une caisse rare sans garder le clic
+     */
+    record Ouverture(double portee, long delaiJoueur, double eloignementMax, int toleranceMaintien, String prefixeBedrock) {
     }
 
     /** @param bloc nom du bloc (purple_stained_glass), vérifié au chargement par {@link #verifierBlocs} */
     record Faisceau(String bloc, float largeur, float hauteur) {
     }
 
-    record Ecran(double distance, double distanceTexte, double distanceFaisceau, int periode, int reprise, double hauteurTexte,
-                 float boiteLargeur, float boiteHauteur, int luminositeBloc, int luminositeCiel) {
+    record Ecran(double distance, double distanceTexte, double distanceFaisceau, double distanceRevelation, int periode, int reprise,
+                 double hauteurTexte, float boiteLargeur, float boiteHauteur, int luminositeBloc, int luminositeCiel) {
     }
 
     record Statue(float taille, int tempo, double distance, double hauteurTexte) {
@@ -74,13 +87,14 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
         }
     }
 
-    record Sons(Son atterrissage, Son ouverture, Son ouvertureRare, Son rareOuverte, Son interruption, Son fusee, Son revelation) {
+    record Sons(Son atterrissage, Son ouverture, Son ouvertureRare, Son maintien, Son rareOuverte, Son interruption, Son refus, Son fusee,
+                Son revelation) {
     }
 
     record Particule(Particle type, int nombre, double etalement) {
     }
 
-    record Particules(Particule atterrissage, Particule ouverture, Particule fusee) {
+    record Particules(Particule atterrissage, Particule ouverture, Particule ouvertureRare, Particule revelation, Particule fusee) {
     }
 
     record Editeur(double distance, Material outil) {
@@ -111,21 +125,23 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
         Map<String, Type> types = new LinkedHashMap<>();
         for (String id : l.cles("types")) {
             String p = "types." + id;
-            int min = l.entier(p + ".caisses-min", 1, 1000), max = l.entier(p + ".caisses-max", 1, 1000);
+            double parMin = l.reel(p + ".caisses-par-joueur-min", 0, 1000), parMax = l.reel(p + ".caisses-par-joueur-max", 0, 1000);
+            if (parMax < parMin) {
+                throw new IllegalArgumentException("« " + p + ".caisses-par-joueur-max » : au moins caisses-par-joueur-min (" + parMin + ")");
+            }
+            int min = l.entier(p + ".caisses-min", 1, 5000), max = l.entier(p + ".caisses-max", 1, 5000);
             if (max < min) {
                 throw new IllegalArgumentException("« " + p + ".caisses-max » : au moins caisses-min (" + min + ")");
             }
             int duree = l.duree(p + ".duree", 20, 20 * 3600);
-            int largages = l.entier(p + ".largages", 1, 60);
-            int entre = largages > 1 ? l.duree(p + ".entre-largages", 20, 20 * 3600) : 0;
-            if (entre * (largages - 1) >= duree) {
-                throw new IllegalArgumentException("« " + p + " » : le dernier largage tombe après la fin de la vague (largages × entre-largages ≥ duree)");
-            }
+            int entre = l.duree(p + ".entre-largages", 20, 20 * 600);
+            int relance = l.duree(p + ".relance", 0, entre);
+            int marge = l.duree(p + ".marge-fin", 0, duree - 20);
             int vagues = l.entier(p + ".vagues", 1, 20);
             types.put(id.toLowerCase(Locale.ROOT), new Type(id.toLowerCase(Locale.ROOT), l.texte(p + ".nom"), vagues,
-                    vagues > 1 ? l.duree(p + ".pause", 0, 20 * 3600) : 0, duree, min, max, largages, entre,
-                    l.entier(p + ".joueurs-minimum", 0, 1000), l.bool(p + ".titre"), commandes(l, p + ".meilleur-collecteur"),
-                    commandes(l, p + ".resultats")));
+                    vagues > 1 ? l.duree(p + ".pause", 0, 20 * 3600) : 0, duree, parMin, parMax, min, max, entre, relance, marge,
+                    l.reel(p + ".premier-largage", 1, 10), l.entier(p + ".joueurs-minimum", 0, 1000), l.bool(p + ".titre"),
+                    commandes(l, p + ".meilleur-collecteur"), commandes(l, p + ".resultats")));
         }
         if (types.isEmpty()) {
             throw new IllegalArgumentException("« types » : au moins un type de Cargaison");
@@ -158,8 +174,8 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
                 throw new IllegalArgumentException("« " + p + ".lots » : au moins un lot avec un poids");
             }
             sortes.add(new Sorte(id, part, l.texte(p + ".nom"), l.entier(p + ".lots-par-caisse", 1, 20),
-                    l.duree(p + ".ouverture", 0, 20 * 60), l.bool(p + ".faisceau"), modele,
-                    List.copyOf(parId.values()), Collections.unmodifiableMap(parId)));
+                    l.duree(p + ".ouverture", 0, 20 * 60), l.bool(p + ".faisceau"), l.reelFacultatif(p + ".taille", 1, 0.2, 5),
+                    l.couleur(p + ".lueur"), modele, List.copyOf(parId.values()), Collections.unmodifiableMap(parId)));
         }
         if (sortes.isEmpty()) {
             throw new IllegalArgumentException("« caisses » : au moins une sorte de caisse");
@@ -170,13 +186,16 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
 
         double hauteur = l.reel("chute.hauteur", 0, 120);
         int chuteDuree = l.duree("chute.duree", 0, 59);
-        Chute chute = new Chute(hauteur, chuteDuree, parties(l, "chute.parachute"));
+        Chute chute = new Chute(hauteur, chuteDuree, parties(l, "chute.parachute"), l.reel("chute.pres-des-joueurs", 0, 100),
+                l.reel("chute.rayon-joueurs", 1, 256));
 
         Ouverture ouverture = new Ouverture(l.reel("ouverture.portee", 1, 16), l.millis("ouverture.delai-joueur"),
-                l.reel("ouverture.eloignement-max", 1, 32));
+                l.reel("ouverture.eloignement-max", 1, 32), l.duree("ouverture.tolerance-maintien", 2, 100),
+                l.texteFacultatif("ouverture.prefixe-bedrock").trim());
 
         Ecran ecran = new Ecran(l.reel("affichage.distance", 8, 256), l.reel("affichage.distance-texte", 0, 256),
-                l.reel("affichage.distance-faisceau", 0, 512), l.entier("affichage.periode", 1, 200), l.duree("affichage.reprise", 0, 400),
+                l.reel("affichage.distance-faisceau", 0, 512), l.reel("affichage.distance-revelation", 0, 512),
+                l.entier("affichage.periode", 1, 200), l.duree("affichage.reprise", 0, 400),
                 l.reel("affichage.hauteur-texte", -4, 8), l.reel("affichage.boite.largeur", 0.1, 8), l.reel("affichage.boite.hauteur", 0.1, 8),
                 l.entier("affichage.luminosite.bloc", 0, 15), l.entier("affichage.luminosite.ciel", 0, 15));
 
@@ -194,13 +213,14 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
                     l.bool(p + ".brille"), l.entier(p + ".joueurs-minimum", 0, 1000), l.millis(p + ".delai")));
         }
 
-        Sons sons = new Sons(l.son("sons.atterrissage"), l.son("sons.ouverture"), l.son("sons.ouverture-rare"), l.son("sons.rare-ouverte"),
-                l.son("sons.interruption"), l.son("sons.fusee"), l.son("sons.revelation"));
+        Sons sons = new Sons(l.son("sons.atterrissage"), l.son("sons.ouverture"), l.son("sons.ouverture-rare"), l.son("sons.maintien"),
+                l.son("sons.rare-ouverte"), l.son("sons.interruption"), l.son("sons.refus"), l.son("sons.fusee"), l.son("sons.revelation"));
         Particules particules = new Particules(l.particule("particules.atterrissage"), l.particule("particules.ouverture"),
-                l.particule("particules.fusee"));
+                l.particule("particules.ouverture-rare"), l.particule("particules.revelation"), l.particule("particules.fusee"));
 
         return new Reglages(monde, Collections.unmodifiableMap(types), List.copyOf(sortes), chute, ouverture,
-                l.entier("revelation.restantes", 0, 1000), l.faisceau("faisceaux.rare"), l.faisceau("faisceaux.revelation"), ecran, statue,
+                l.entier("revelation.restantes", 0, 1000), l.couleur("revelation.lueur"), l.faisceau("faisceaux.rare"),
+                l.faisceau("faisceaux.revelation"), ecran, statue,
                 Collections.unmodifiableMap(fusees), sons, particules,
                 new Editeur(l.reel("editeur.distance", 8, 256), l.objet("editeur.outil")), commandes(l, "premier-demarrage"));
     }
@@ -433,6 +453,33 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
                 return n.floatValue();
             }
             throw new IllegalArgumentException("« " + cle + " » : un nombre de " + min + " à " + max);
+        }
+
+        /** Un nombre qui peut manquer : « defaut » alors. */
+        float reelFacultatif(String cle, double defaut, double min, double max) {
+            Object v = fichier.get(cle);
+            if (v == null && !fichier.contains(cle)) {
+                v = defauts.get(cle);
+            }
+            if (v == null) {
+                return (float) defaut;
+            }
+            if (v instanceof Number n && n.doubleValue() >= min && n.doubleValue() <= max) {
+                return n.floatValue();
+            }
+            throw new IllegalArgumentException("« " + cle + " » : un nombre de " + min + " à " + max);
+        }
+
+        /** Une couleur « #rrggbb » qui peut manquer ou être vide : null alors. */
+        Color couleur(String cle) {
+            String s = texteFacultatif(cle).trim();
+            if (s.isEmpty()) {
+                return null;
+            }
+            if (!s.matches("#?[0-9a-fA-F]{6}")) {
+                throw new IllegalArgumentException("« " + cle + " » : une couleur comme « #FFD84A », ou vide pour aucune");
+            }
+            return Color.fromRGB(Integer.parseInt(s.startsWith("#") ? s.substring(1) : s, 16));
         }
 
         long millis(String cle) {

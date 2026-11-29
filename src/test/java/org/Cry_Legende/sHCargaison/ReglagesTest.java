@@ -33,12 +33,28 @@ class ReglagesTest {
         assertEquals(2, double_.vagues());
         assertEquals(1200, double_.pause());
         assertEquals(6000, double_.duree());
-        assertEquals(4, double_.largages());
-        assertEquals(1200, double_.entreLargages());
+        assertEquals(240, double_.entreLargages());
+        assertEquals(60, double_.relance());
+        assertEquals(600, double_.margeFin());
+        assertEquals(10, double_.parJoueurMin(), 1e-9);
+        assertEquals(12, double_.parJoueurMax(), 1e-9);
+        assertEquals(40, double_.caissesMin());
+        assertEquals(600, double_.caissesMax());
+        assertEquals(2, double_.premierLargage(), 1e-9);
         assertEquals(2, r.sortes().size());
         assertEquals("ordinaire", r.sortes().get(0).id());
+        assertEquals(1.25f, r.sortes().get(0).taille(), 1e-6);
+        assertEquals(null, r.sortes().get(0).lueur());
         assertEquals(60, r.sortes().get(1).ouverture());
         assertTrue(r.sortes().get(1).faisceau());
+        assertEquals(1.5f, r.sortes().get(1).taille(), 1e-6);
+        assertEquals(0xC77DFF, r.sortes().get(1).lueur().asRGB());
+        assertEquals(0xFFD84A, r.lueurRevelation().asRGB());
+        assertEquals(12, r.ouverture().toleranceMaintien());
+        assertEquals(".", r.ouverture().prefixeBedrock());
+        assertEquals(96, r.ecran().distance(), 1e-9);
+        assertEquals(160, r.ecran().distanceRevelation(), 1e-9);
+        assertEquals(2, r.chute().presDesJoueurs(), 1e-9);
         assertEquals(50, r.chute().duree());
         assertEquals(5, r.statue().tempo());
         assertEquals("minecraft:purple_stained_glass", r.faisceauRare().bloc());
@@ -51,8 +67,10 @@ class ReglagesTest {
         YamlConfiguration m = jar("messages.yml");
         for (String cle : new String[] {"debut.serveur", "debut.joueur", "titre.debut.titre", "titre.vague.sous-titre", "vague-finie",
                 "revelation", "arret", "fin.tous", "fin.podium-1", "fin.podium-2", "fin.podium-3", "fin.aucun", "fin.perso", "fin.meilleur",
-                "fin.premier", "fin.suffixe", "caisse.titre", "caisse.puce", "caisse.delai", "caisse.prise", "rare.ouverture", "rare.barre-pleine",
-                "rare.barre-vide", "rare.interrompue", "statue.titre", "barre.en-cours", "barre.en-cours-largage", "barre.pause",
+                "fin.premier", "fin.suffixe", "caisse.titre", "caisse.puce", "caisse.delai", "caisse.prise", "caisse.une-seule",
+                "caisse.attente", "caisse.prete", "caisse.barre-pleine", "caisse.barre-vide", "rare.ouverture", "rare.ouverture-bedrock",
+                "rare.barre-pleine", "rare.barre-vide", "rare.maintenir", "rare.reussie", "rare.lachee", "rare.loin", "rare.coup",
+                "statue.titre", "barre.dehors", "barre.arene", "barre.arene-largage", "barre.pause",
                 "placeholders.top", "commande.en-cours", "commande.pause", "commande.prochaine", "commande.stats", "commande.stats-aucune",
                 "fusee.objet.nom", "fusee.lancee", "fusee.en-cours", "fusee.joueurs", "fusee.delai", "fusee.refus", "fusee.permission",
                 "fusee.recue", "fusee.recues", "editeur.entree", "editeur.sortie", "editeur.ajoute", "editeur.retire", "editeur.deja",
@@ -80,14 +98,24 @@ class ReglagesTest {
                     vagues: 1
                     pause: 60s
                     duree: 1m
-                    caisses-min: 10
-                    caisses-max: 20
-                    largages: 4
-                    entre-largages: 30s
+                    marge-fin: 2m
                     joueurs-minimum: 1
                     titre: true
                 """));
-        assertTrue(e.getMessage().contains("types.cargaison"), e.getMessage());
+        assertTrue(e.getMessage().contains("types.cargaison.marge-fin"), e.getMessage());
+        e = assertThrows(IllegalArgumentException.class, () -> lire("""
+                types:
+                  cargaison:
+                    nom: "Cargaison"
+                    caisses-par-joueur-min: 12
+                    caisses-par-joueur-max: 10
+                """));
+        assertTrue(e.getMessage().contains("caisses-par-joueur-max"), e.getMessage());
+        e = assertThrows(IllegalArgumentException.class, () -> lire("""
+                revelation:
+                  lueur: "jaune"
+                """));
+        assertTrue(e.getMessage().contains("revelation.lueur"), e.getMessage());
         e = assertThrows(IllegalArgumentException.class, () -> lire("""
                 chute:
                   duree: 4s

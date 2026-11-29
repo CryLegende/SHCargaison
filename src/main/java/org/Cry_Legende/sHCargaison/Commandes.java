@@ -101,8 +101,8 @@ final class Commandes implements TabExecutor {
                     Duree.phrase(e.finMs() - maintenant));
         } else if (e.actif()) {
             String mes = sender instanceof Player p && m != null ? Integer.toString(m.caissesDe(p.getUniqueId())) : "0";
-            t.envoyer(sender, "commande.en-cours", "nom", e.nom(), "restantes", Integer.toString(e.restantes()), "temps",
-                    Duree.chrono(e.finMs() - maintenant), "mes", mes, "lanceur", e.lanceur());
+            t.envoyer(sender, "commande.en-cours", "nom", e.nom(), "restantes", Integer.toString(e.restantes()), "au-sol",
+                    Integer.toString(e.auSol()), "temps", Duree.chrono(e.finMs() - maintenant), "mes", mes, "lanceur", e.lanceur());
         } else {
             t.envoyer(sender, "commande.prochaine");
         }

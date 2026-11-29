@@ -54,6 +54,8 @@ final class Expansion extends PlaceholderExpansion {
                 return Integer.toString(e.vagues());
             case "restantes":
                 return Integer.toString(e.restantes());
+            case "au_sol":
+                return Integer.toString(e.auSol());
             case "temps":
                 return e.actif() ? Duree.chrono(e.finMs() - maintenant) : "";
             case "progression":
@@ -104,9 +106,11 @@ final class Expansion extends PlaceholderExpansion {
             return t.texte("barre.pause", "nom", e.nom(), "suivante", Integer.toString(e.vague() + 1), "vagues", Integer.toString(e.vagues()),
                     "temps", Duree.chrono(e.finMs() - maintenant), "mes", mes, "lanceur", e.lanceur());
         }
-        String cle = e.largageMs() > 0 ? "barre.en-cours-largage" : "barre.en-cours";
-        return t.texte(cle, "nom", e.nom(), "restantes", Integer.toString(e.restantes()), "temps", Duree.chrono(e.finMs() - maintenant),
-                "largage", Duree.chrono(e.largageMs() - maintenant), "vague", Integer.toString(e.vague()), "vagues", Integer.toString(e.vagues()),
-                "mes", mes, "lanceur", e.lanceur());
+        // dans l'arène : ce qu'il y a à prendre ; ailleurs : l'invitation à venir
+        boolean ici = joueur != null && moteur != null && moteur.estDansArene(joueur.getUniqueId());
+        String cle = !ici ? "barre.dehors" : e.largageMs() > 0 ? "barre.arene-largage" : "barre.arene";
+        return t.texte(cle, "nom", e.nom(), "restantes", Integer.toString(e.restantes()), "au-sol", Integer.toString(e.auSol()),
+                "temps", Duree.chrono(e.finMs() - maintenant), "largage", Duree.chrono(e.largageMs() - maintenant), "vague",
+                Integer.toString(e.vague()), "vagues", Integer.toString(e.vagues()), "mes", mes, "lanceur", e.lanceur());
     }
 }

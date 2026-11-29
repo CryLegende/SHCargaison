@@ -18,13 +18,20 @@ L'évènement de l'arène d'Opale, qui remplace CrazyEnvoys. Tout est affiché p
 bloc posé, aucune entité dans le monde, aucun chunk chargé, rien ne reste dans l'arène après un arrêt.
 
 - **Vagues et largages** : une Cargaison compte une ou plusieurs vagues (`types.<type>.vagues`, la Double Cargaison en a
-  deux). Pendant une vague, les caisses arrivent en plusieurs largages (`largages`, `entre-largages`) : chacun se voit
-  tomber du ciel, les joueurs se croisent là où ça tombe. La vague finit à `duree`, ou plus tôt quand tout est ouvert
-  après le dernier largage.
-- **Caisses rares** : `caisses.rare.part` % des caisses de chaque vague (10 % sur Opale), avec un faisceau visible de
-  loin. Elles s'ouvrent en `ouverture` (3 s) : un coup d'un autre joueur, la mort, une déconnexion ou un pas de trop
-  coupent l'ouverture, et la caisse reste à prendre. Les autres voient qui l'ouvre.
-- **Révélation** : après le dernier largage, quand il ne reste que `revelation` caisses, elles s'illuminent.
+  deux). Le nombre de caisses d'une vague suit les joueurs de l'arène (`caisses-par-joueur-min/max`, 10 à 12 sur Opale,
+  entre `caisses-min` et `caisses-max`) : un joueur qui arrive en cours de vague en ajoute. Elles tombent en largages
+  rapprochés (`entre-largages`), plutôt près des joueurs, le premier plus gros ; dès que tout ce qui est tombé est
+  ouvert, le suivant arrive en quelques secondes (`relance`). La vague finit à `duree`, ou plus tôt quand tout est tombé
+  et ouvert.
+- **Caisses rares** : `caisses.rare.part` % des caisses de chaque vague (10 % sur Opale), plus grandes, avec un contour
+  violet et un faisceau visibles de loin. Elles s'ouvrent en gardant le clic droit dessus `ouverture` (3 s) : la barre
+  avance au milieu de l'écran et sur l'étiquette, vue de tous. Lâcher le clic, un coup d'un autre joueur, la mort ou un
+  pas de trop coupent l'ouverture (le joueur voit pourquoi), et la caisse reste à prendre. Les joueurs Bedrock l'ouvrent
+  sans garder le clic, en restant près d'elle.
+- **Délai entre deux caisses** : il s'affiche en barre d'action après chaque caisse ; un clic trop tôt affiche ce qui
+  reste au milieu de l'écran, et en gardant le clic la caisse s'ouvre dès que c'est possible.
+- **Révélation** : après le dernier largage, quand il ne reste que `revelation` caisses, elles s'illuminent : faisceau,
+  contour doré vu à travers les murs, et elles se voient de plus loin (`distance-revelation`).
 - **Fin** : le podium à tout le serveur, une ligne à chaque joueur qui a ouvert une caisse (combien, quelle place), la
   récompense du meilleur collecteur (`meilleur-collecteur`) et les commandes de `resultats` pour les 3 premiers (sur
   Opale, le podium part sur Discord par SHDiscord).

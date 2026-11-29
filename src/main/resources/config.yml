@@ -44,11 +44,12 @@
 #
 # Placeholders (PlaceholderAPI) :
 #   %shcargaison_actif%                 oui pendant une Cargaison (pause entre deux vagues comprise), non sinon.
-#   %shcargaison_barre%                 Texte de la barre du haut (messages.yml, barre).
+#   %shcargaison_barre%                 Texte de la barre du haut (messages.yml, barre) : pas le même dans l'arène et ailleurs.
 #   %shcargaison_progression%           Caisses restantes de la vague, de 100 à 0 : la longueur de la barre.
 #   %shcargaison_nom%                   Nom du type en cours (Cargaison, Double Cargaison...).
 #   %shcargaison_vague%                 Numéro de la vague ; %shcargaison_vagues% : nombre de vagues.
 #   %shcargaison_restantes%             Caisses de la vague pas encore ouvertes, largages à venir compris.
+#   %shcargaison_au_sol%                Caisses posées dans l'arène en ce moment, pas encore ouvertes.
 #   %shcargaison_temps%                 Temps restant de la vague ou de la pause (2:14).
 #   %shcargaison_lanceur%               Joueur qui a lancé la Cargaison, vide si c'est le serveur.
 #   %shcargaison_joueur_caisses%        Caisses ouvertes par le joueur pendant la Cargaison en cours.
@@ -72,9 +73,17 @@ monde: arene
 # Ce que lancent /shcargaison start <type> et les fusées. Chaque type prend :
 #   nom                  Nom affiché (titre, barre, messages).
 #   vagues               Nombre de vagues ; pause : le temps entre deux vagues.
-#   duree                Durée d'une vague. Elle finit plus tôt si tout est ouvert après le dernier largage.
-#   caisses-min/max      Nombre de caisses d'une vague, tiré entre les deux (au plus le nombre d'emplacements).
-#   largages             En combien de fois les caisses d'une vague arrivent ; entre-largages : le temps entre deux.
+#   duree                Durée la plus longue d'une vague. Elle finit plus tôt quand toutes ses caisses sont tombées et ouvertes.
+#   caisses-par-joueur-min, caisses-par-joueur-max
+#                        Le nombre de caisses d'une vague suit les joueurs de l'arène : tant de caisses par joueur, tiré entre
+#                        les deux à chaque vague, pour le plus de joueurs vus dans l'arène pendant la vague (ni spectateurs, ni
+#                        créatif, ni vanish). Un joueur qui arrive en cours de vague en ajoute ; un qui part n'en retire pas.
+#   caisses-min/max      Les caisses d'une vague restent entre ces deux nombres, quel que soit le nombre de joueurs.
+#   entre-largages       Le temps entre deux largages. Chaque largage apporte sa part des caisses qui restent à tomber.
+#   relance              Dès que toutes les caisses tombées sont ouvertes, le largage suivant arrive au plus tard après ce
+#                        temps : l'arène ne reste pas vide. 0s : il attend entre-largages.
+#   marge-fin            Plus aucun largage dans ce dernier temps de la vague : le temps d'ouvrir les dernières caisses.
+#   premier-largage      Le premier largage d'une vague en apporte autant de fois plus que les autres (2 : le double).
 #   joueurs-minimum      Pas de Cargaison avec moins de joueurs connectés.
 #   titre                Titre à l'écran de tous les joueurs au départ de chaque vague.
 #   meilleur-collecteur  Commandes pour le joueur qui a ouvert le plus de caisses de la Cargaison (le premier à y
@@ -87,10 +96,14 @@ types:
     vagues: 1
     pause: 60s
     duree: 5m
-    caisses-min: 80
-    caisses-max: 120
-    largages: 4
-    entre-largages: 60s
+    caisses-par-joueur-min: 10
+    caisses-par-joueur-max: 12
+    caisses-min: 40
+    caisses-max: 600
+    entre-largages: 12s
+    relance: 3s
+    marge-fin: 30s
+    premier-largage: 2
     joueurs-minimum: 1
     titre: true
     meilleur-collecteur:
@@ -101,10 +114,14 @@ types:
     vagues: 2
     pause: 60s
     duree: 5m
-    caisses-min: 80
-    caisses-max: 120
-    largages: 4
-    entre-largages: 60s
+    caisses-par-joueur-min: 10
+    caisses-par-joueur-max: 12
+    caisses-min: 40
+    caisses-max: 600
+    entre-largages: 12s
+    relance: 3s
+    marge-fin: 30s
+    premier-largage: 2
     joueurs-minimum: 1
     titre: true
     meilleur-collecteur:
@@ -115,10 +132,14 @@ types:
     vagues: 1
     pause: 60s
     duree: 3m
-    caisses-min: 25
-    caisses-max: 35
-    largages: 2
-    entre-largages: 45s
+    caisses-par-joueur-min: 4
+    caisses-par-joueur-max: 6
+    caisses-min: 20
+    caisses-max: 150
+    entre-largages: 12s
+    relance: 3s
+    marge-fin: 25s
+    premier-largage: 2
     joueurs-minimum: 8
     titre: false
     meilleur-collecteur: []
@@ -128,8 +149,12 @@ types:
 #   part              % des caisses de chaque vague, arrondi ; la première sorte prend ce qui reste.
 #   nom               La source dans le message des lots (« Cargaison rare • caisse ouverte »).
 #   lots-par-caisse   Nombre de lots différents dans une caisse.
-#   ouverture         Temps pour ouvrir la caisse ; 0s = d'un clic. Un coup d'un autre joueur l'arrête.
+#   ouverture         Temps pour ouvrir la caisse en gardant le clic droit dessus ; 0s = d'un clic. Lâcher le clic, s'éloigner
+#                     ou prendre un coup d'un autre joueur l'arrête.
 #   faisceau          Un faisceau de lumière au-dessus de la caisse, visible de loin (faisceaux.rare).
+#   taille            La taille de la caisse, de son parachute et de sa zone cliquable, par rapport à son modèle (1 : telle
+#                     quelle, 1.5 : moitié plus grande).
+#   lueur             Le contour lumineux de la caisse, vu à travers les murs : une couleur (#C77DFF), vide pour aucun.
 #   modele            Les displays de la caisse (voir « modèles » plus bas).
 #   lots              Les lots, chacun avec :
 #     poids           Chance relative : un lot de poids 20 sort deux fois plus qu'un lot de poids 10, où qu'il soit dans
@@ -160,6 +185,8 @@ caisses:
     lots-par-caisse: 4
     ouverture: 0s
     faisceau: false
+    taille: 1.25
+    lueur: ""
     modele:
       - tete: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYTQxNGNkMjEzODkxYjZlZjdhMDk5ODZiZTliODMyMzU3YzE2ODJkNDZkMTdmMTM0MDFiNDBmY2VmMzc5YTBkNCJ9fX0=
         transformation: NONE
@@ -210,6 +237,8 @@ caisses:
     lots-par-caisse: 4
     ouverture: 3s
     faisceau: true
+    taille: 1.5
+    lueur: "#C77DFF"
     modele:
       - tete: eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYTQxNGNkMjEzODkxYjZlZjdhMDk5ODZiZTliODMyMzU3YzE2ODJkNDZkMTdmMTM0MDFiNDBmY2VmMzc5YTBkNCJ9fX0=
         transformation: NONE
@@ -264,6 +293,10 @@ chute:
   hauteur: 40
   # Durée de la chute, au plus 2.95s (le jeu ne fait pas glisser plus longtemps) ; 0s : pas de chute
   duree: 2.5s
+  # Les caisses tombent plutôt près des joueurs : un emplacement a « pres-des-joueurs » chances de plus pour chaque joueur
+  # à moins de « rayon-joueurs » blocs (0 : partout au hasard)
+  pres-des-joueurs: 2
+  rayon-joueurs: 40
   # Le parachute, pendant la chute seulement : des displays comme les modèles (tete: lanceur = le visage du lanceur)
   parachute:
     - bloc: white_wool
@@ -322,14 +355,23 @@ chute:
 ouverture:
   # Distance des yeux du joueur au centre de la caisse pour l'ouvrir
   portee: 5
-  # Temps entre deux caisses ouvertes par un même joueur
+  # Temps entre deux caisses ouvertes par un même joueur. Il s'affiche en barre d'action après chaque caisse ; un clic trop
+  # tôt affiche ce qui reste au milieu de l'écran, et en gardant le clic la caisse s'ouvre dès que c'est possible.
   delai-joueur: 5s
   # Caisse rare : s'éloigner à plus de cette distance arrête l'ouverture
   eloignement-max: 4
+  # Caisse rare : le jeu redit le clic droit gardé tous les 200ms ; sans clic depuis ce temps, l'ouverture est lâchée
+  tolerance-maintien: 600ms
+  # Les joueurs Bedrock (pseudo qui commence par ce préfixe, ou identifiant Floodgate) ouvrent une caisse rare sans garder
+  # le clic, en restant près d'elle : leur jeu ne redit pas un clic gardé
+  prefixe-bedrock: "."
 
 revelation:
-  # Après le dernier largage, les caisses s'illuminent quand il en reste ce nombre ou moins (0 : jamais)
+  # Après le dernier largage, les caisses s'illuminent quand il en reste ce nombre ou moins (0 : jamais) : un faisceau, une
+  # lueur vue à travers les murs, et elles se voient de plus loin (affichage.distance-revelation)
   restantes: 5
+  # La couleur de leur lueur, vide pour aucune
+  lueur: "#FFD84A"
 
 # Les faisceaux de lumière : celui des caisses rares, et celui des dernières caisses (revelation)
 faisceaux:
@@ -339,14 +381,16 @@ faisceaux:
     hauteur: 60
   revelation:
     bloc: yellow_stained_glass
-    largeur: 0.25
-    hauteur: 40
+    largeur: 0.5
+    hauteur: 80
 
 affichage:
-  # Distance à laquelle un joueur voit une caisse ; son étiquette ; son faisceau
-  distance: 48
-  distance-texte: 24
+  # Distance à laquelle un joueur voit une caisse ; son étiquette ; son faisceau ; une dernière caisse illuminée. Le jeu ne
+  # montre rien au-delà des chunks qu'il a (view-distance du serveur).
+  distance: 96
+  distance-texte: 32
   distance-faisceau: 128
+  distance-revelation: 160
   # Ticks entre deux contrôles d'un joueur qui ne bouge pas ; un joueur qui bouge d'un bloc est revu tout de suite
   periode: 10
   # Temps sans rien envoyer à un joueur qui arrive, meurt ou change de monde, le temps que son jeu charge. Dès que son
@@ -396,10 +440,14 @@ sons:
   ouverture: "block.barrel.open 1 1"
   # Un joueur commence à ouvrir une caisse rare, entendu autour de la caisse.
   ouverture-rare: "block.chest.open 1 0.7"
+  # Chaque seconde d'une ouverture de caisse rare, un peu plus aigu à chaque fois : pour celui qui l'ouvre seulement.
+  maintien: "block.note_block.hat 0.5 1"
   # Caisse rare ouverte : la récompense, pour celui qui l'a ouverte seulement.
   rare-ouverte: "entity.player.levelup 0.5 1"
-  # Ouverture d'une caisse rare coupée (coup reçu) : pour celui qui l'ouvrait seulement.
+  # Ouverture d'une caisse rare coupée (clic lâché, trop loin, coup reçu) : pour celui qui l'ouvrait seulement.
   interruption: "block.note_block.bass 0.35 0.6"
+  # Un clic sur une caisse avant la fin du délai entre deux caisses : pour celui qui clique, au plus une fois par 1,5 s.
+  refus: "entity.villager.no 0.6 1"
   # Fusée de Cargaison lancée par un joueur, entendu autour de lui.
   fusee: "entity.firework_rocket.launch 1 1"
   # Les dernières caisses s'illuminent, entendu autour de chaque caisse.
@@ -408,12 +456,20 @@ sons:
 particules:
   atterrissage:
     type: CLOUD
-    nombre: 10
-    etalement: 0.4
+    nombre: 16
+    etalement: 0.6
   ouverture:
     type: CRIT
-    nombre: 14
-    etalement: 0.35
+    nombre: 20
+    etalement: 0.45
+  ouverture-rare:
+    type: TOTEM_OF_UNDYING
+    nombre: 40
+    etalement: 0.6
+  revelation:
+    type: END_ROD
+    nombre: 25
+    etalement: 0.5
   fusee:
     type: FIREWORK
     nombre: 30

@@ -156,6 +156,19 @@ final class Textes {
         }
     }
 
+    /**
+     * Au milieu de l'écran, en sous-titre sans titre, pendant « ticks » : là où le joueur regarde quand il vise une caisse.
+     * Rien si le texte est vide.
+     */
+    void sousTitre(Player joueur, String cle, int ticks, String... remplacements) {
+        String texte = texte(cle, remplacements);
+        if (texte.isEmpty()) {
+            return;
+        }
+        joueur.showTitle(Title.title(Component.empty(), composant(texte, joueur),
+                Title.Times.times(Duration.ZERO, Duration.ofMillis(ticks * 50L), Duration.ofMillis(250))));
+    }
+
     void barreAction(Player joueur, String cle, String... remplacements) {
         String texte = texte(cle, remplacements);
         if (!texte.isEmpty()) {

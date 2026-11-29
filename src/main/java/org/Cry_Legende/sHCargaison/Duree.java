@@ -61,6 +61,15 @@ final class Duree {
         return h > 0 ? String.format(Locale.ROOT, "%d:%02d:%02d", h, m, r) : String.format(Locale.ROOT, "%d:%02d", m, r);
     }
 
+    /** « 2,4 s » sous dix secondes, sinon comme {@link #phrase} : un compte à rebours court, lu d'un coup d'œil. */
+    static String dixiemes(long millis) {
+        if (millis >= 10_000) {
+            return phrase(millis);
+        }
+        long d = Math.max(0, (millis + 99) / 100);
+        return d / 10 + "," + d % 10 + " s";
+    }
+
     /** « 3 s », « 2 min 10 s », « 1 h 5 min » : un délai qu'on lit dans une phrase. */
     static String phrase(long millis) {
         long s = Math.max(1, (millis + 999) / 1000);

@@ -23,18 +23,22 @@ import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.metadata.MetadataValue;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.logging.Level;
 
@@ -54,13 +58,12 @@ final class Moteur implements Listener {
     static final int DELAI_OBJET = 2;
     /** Ticks entre la fin d'une Cargaison et le départ de celle qui attendait. */
     static final int DELAI_ATTENTE = 100;
-    /**
-     * Ticks entre le départ d'une vague et son premier largage : les caisses se fabriquent pendant ce temps, quelques-unes
-     * par tick, au lieu de toutes dans le même tick.
-     */
-    static final int PREPARATION = 40;
-    /** Caisses fabriquées au plus par tick avant leur largage. */
-    static final int FABRIQUEES_PAR_TICK = 3;
+    /** Ticks entre le départ d'une vague et son premier largage : le titre de la vague s'affiche d'abord. */
+    static final int PREPARATION = 20;
+    /** Caisses d'un largage qui partent au plus par tick : un gros largage tombe en cascade sur quelques ticks. */
+    static final int LANCEES_PAR_TICK = 6;
+    /** Ticks entre deux mises à jour de la barre d'ouverture d'une caisse rare, et de celle du délai entre deux caisses. */
+    static final int PAS_BARRE = 5;
     /** Joueurs revus au plus par tick quand beaucoup attendent (un largage, une révélation) : le reste suit aux ticks suivants. */
     static final int REVUES_PAR_TICK = 25;
     /**
@@ -77,10 +80,13 @@ final class Moteur implements Listener {
     private record Planifie(long tick, long ordre, Runnable action) {
     }
 
-    /** Ce que lisent les placeholders, depuis n'importe quel fil : refait à chaque changement et chaque seconde. */
-    record Instantane(boolean actif, String nom, int vague, int vagues, boolean pause, int restantes, int total, long finMs,
+    /**
+     * Ce que lisent les placeholders, depuis n'importe quel fil : refait à chaque changement et chaque seconde. « restantes » :
+     * caisses de la vague pas encore ouvertes sur « total » prévues ; « auSol » : posées en ce moment.
+     */
+    record Instantane(boolean actif, String nom, int vague, int vagues, boolean pause, int restantes, int total, int auSol, long finMs,
                       long largageMs, String lanceur, List<Evenement.Compte> podium) {
-        static final Instantane VIDE = new Instantane(false, "", 0, 0, false, 0, 0, 0, -1, "", List.of());
+        static final Instantane VIDE = new Instantane(false, "", 0, 0, false, 0, 0, 0, 0, -1, "", List.of());
     }
 
     enum Depart {LANCEE, EN_ATTENTE, DEJA_EN_ATTENTE, MONDE_ABSENT, SANS_EMPLACEMENT, PAS_ASSEZ_DE_JOUEURS}
@@ -100,6 +106,13 @@ final class Moteur implements Listener {
     private final Map<Integer, Caisse> parZone = new HashMap<>();
     /** Quand chaque joueur peut ouvrir sa prochaine caisse (millisecondes). */
     private final Map<UUID, Long> delais = new HashMap<>();
+    /** Les joueurs dans l'arène à leur dernier passage : lu par la barre du haut, de n'importe quel fil. */
+    private final Set<UUID> dansArene = ConcurrentHashMap.newKeySet();
+    /**
+     * Rang de la prochaine caisse, indice de ce que voit chaque joueur : jamais repris (pas même d'une Cargaison à l'autre),
+     * une tâche en retard d'une caisse partie ne peut pas toucher une nouvelle.
+     */
+    private int prochainRang;
     private final Editeur editeur;
     private Fabrique fabrique;
     private Evenement evenement;
@@ -249,6 +262,9 @@ final class Moteur implements Listener {
             }
         }
         debutRevue = n == 0 ? 0 : (debutRevue + REVUES_PAR_TICK) % n;
+        if (evenement != null && tick % PAS_BARRE == 0) {
+            executer(this::afficherDelais);
+        }
         if (statue != null && tick % reg.statue().tempo() == 0) {
             executer(() -> envoyerStatue(statue.danser()));
         }
@@ -376,6 +392,7 @@ final class Moteur implements Listener {
         retirerCaisses(true);
         retirerStatue();
         evenement = null;
+        oublierDelais();
         publier();
         plugin.textes().diffuser("arret");
         if (attente != null) {
@@ -387,53 +404,68 @@ final class Moteur implements Listener {
 
     private void nouvelleVague() {
         Evenement e = evenement;
-        Reglages reg = plugin.reglages();
+        Reglages.Type type = e.type;
         e.vague++;
         e.pause = false;
-        e.largagesFaits = 0;
         e.revelationFaite = false;
-        e.poseesVague = 0;
-        List<Emplacements.Place> places = new ArrayList<>(plugin.emplacements().places());
-        Collections.shuffle(places, new java.util.Random(hasard.nextLong()));
-        int n = Math.min(places.size(), e.type.caissesMin() + hasard.nextInt(e.type.caissesMax() - e.type.caissesMin() + 1));
-        // nombre de caisses de chaque sorte : sa part, arrondie ; la première sorte prend le reste
-        List<Reglages.Sorte> sortes = reg.sortes();
-        List<Reglages.Sorte> tirage = new ArrayList<>(n);
-        int autres = 0;
-        for (int i = 1; i < sortes.size(); i++) {
-            int k = (int) Math.round(n * sortes.get(i).part() / 100.0);
-            k = Math.min(k, n - autres);
-            for (int j = 0; j < k; j++) {
-                tirage.add(sortes.get(i));
-            }
-            autres += k;
-        }
-        while (tirage.size() < n) {
-            tirage.add(sortes.get(0));
-        }
-        Collections.shuffle(tirage, new java.util.Random(hasard.nextLong()));
-        int largages = e.type.largages();
-        List<Caisse> caisses = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) {
-            // les caisses sont réparties à parts égales entre les largages, les premiers prennent le reste
-            int largage = (int) ((long) i * largages / n);
-            caisses.add(new Caisse(i, places.get(i), tirage.get(i), largage, 90f * hasard.nextInt(4)));
-        }
+        e.videNote = false;
+        e.larguees = 0;
+        e.ouvertesVague = 0;
+        e.perdues = 0;
+        e.largages = 0;
+        e.parSorte.clear();
         for (Vue v : liste) {
             v.viderCaisses();
         }
-        e.caisses = caisses;
+        e.caisses = new ArrayList<>();
+        e.parJoueur = type.parJoueurMin() + hasard.nextDouble() * (type.parJoueurMax() - type.parJoueurMin());
+        e.maxJoueurs = joueursArene();
+        e.prevues = budget(e);
         e.debutVague = tick + PREPARATION;
-        e.finVague = e.debutVague + e.type.duree();
+        e.finVague = e.debutVague + type.duree();
+        e.finLargages = e.finVague - type.margeFin();
         e.prochainLargage = e.debutVague;
         Textes t = plugin.textes();
-        if (e.type.titre()) {
-            t.titrePourTous(e.type.vagues() > 1 ? "titre.vague" : "titre.debut", "nom", e.type.nom(), "vague", Integer.toString(e.vague),
-                    "vagues", Integer.toString(e.type.vagues()), "caisses", Integer.toString(n), "lanceur", e.nomLanceur == null ? "" : e.nomLanceur);
+        if (type.titre()) {
+            t.titrePourTous(type.vagues() > 1 ? "titre.vague" : "titre.debut", "nom", type.nom(), "vague", Integer.toString(e.vague),
+                    "vagues", Integer.toString(type.vagues()), "caisses", Integer.toString(e.prevues), "lanceur",
+                    e.nomLanceur == null ? "" : e.nomLanceur);
         }
-        ActionLog.write(plugin, "vagues", e.type.nom() + " vague " + e.vague + "/" + e.type.vagues() + " -> " + n + " caisses en "
-                + largages + " largage(s)" + (e.nomLanceur == null ? "" : ", lancée par " + e.nomLanceur));
+        ActionLog.write(plugin, "vagues", type.nom() + " vague " + e.vague + "/" + type.vagues() + " -> " + e.maxJoueurs
+                + " joueur(s) dans l'arène, " + e.prevues + " caisses prévues (" + String.format(Locale.FRENCH, "%.1f", e.parJoueur)
+                + " par joueur)" + (e.nomLanceur == null ? "" : ", lancée par " + e.nomLanceur));
         publier();
+    }
+
+    /** Les caisses prévues pour la vague : tant par joueur vu dans l'arène, dans les bornes du type. */
+    private static int budget(Evenement e) {
+        long n = Math.round(e.parJoueur * e.maxJoueurs);
+        return (int) Math.max(e.type.caissesMin(), Math.min(e.type.caissesMax(), n));
+    }
+
+    /** Les joueurs de l'arène qui peuvent ouvrir des caisses. */
+    private int joueursArene() {
+        int n = 0;
+        for (Vue v : liste) {
+            if (v.dansArene && participe(v.joueur)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** Ni spectateur, ni en créatif, ni caché (vanish) : il compte parmi les joueurs de l'arène. */
+    private static boolean participe(Player p) {
+        GameMode m = p.getGameMode();
+        if (m == GameMode.SPECTATOR || m == GameMode.CREATIVE) {
+            return false;
+        }
+        for (MetadataValue v : p.getMetadata("vanished")) {
+            if (v.asBoolean()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Ce qui avance à chaque tick pendant une Cargaison. */
@@ -446,12 +478,18 @@ final class Moteur implements Listener {
             }
             return;
         }
-        preparer(e);
-        while (e.largagesFaits < e.type.largages() && tick >= e.prochainLargage) {
-            larguer(e.largagesFaits);
-            e.largagesFaits++;
-            e.prochainLargage = e.debutVague + (long) e.largagesFaits * e.type.entreLargages();
+        if (tick % 20 == 0) {
+            // les caisses prévues suivent le plus de joueurs vus dans l'arène : un joueur qui arrive en ajoute, aucun n'en retire
+            int n = joueursArene();
+            if (n > e.maxJoueurs) {
+                e.maxJoueurs = n;
+                e.prevues = Math.max(e.prevues, budget(e));
+            }
         }
+        if (tick >= e.prochainLargage && e.larguees < e.prevues && tick < e.finLargages) {
+            larguer(e);
+        }
+        fairePartir(e);
         for (Caisse c : e.caisses) {
             if (c.etat == Caisse.Etat.CHUTE && tick >= c.arrivee) {
                 atterrir(c);
@@ -459,33 +497,176 @@ final class Moteur implements Listener {
                 suivreOuverture(c, reg);
             }
         }
-        boolean tousTombes = e.largagesFaits >= e.type.largages();
-        int restantes = e.restantes();
-        if (tousTombes && !e.revelationFaite && reg.revelation() > 0 && restantes > 0 && restantes <= reg.revelation()) {
+        int enJeu = e.enJeu();
+        if (enJeu == 0 && e.larguees > 0 && !e.videNote) {
+            // plus rien à prendre : le largage suivant arrive vite, l'arène ne reste pas vide
+            e.videNote = true;
+            if (e.type.relance() > 0) {
+                e.prochainLargage = Math.min(e.prochainLargage, tick + e.type.relance());
+            }
+        }
+        boolean derniers = e.larguees >= e.prevues || tick >= e.finLargages;
+        if (derniers && !e.revelationFaite && reg.revelation() > 0 && enJeu > 0 && enJeu <= reg.revelation()) {
             reveler();
         }
-        if (tick >= e.finVague || tousTombes && restantes == 0) {
+        if (tick >= e.finVague || derniers && enJeu == 0) {
             finVague();
         }
     }
 
-    /** Fabrique à l'avance quelques caisses des prochains largages, dans l'ordre où elles tomberont. */
-    private void preparer(Evenement e) {
-        World monde = null;
-        int faites = 0;
+    /**
+     * Un largage : sa part des caisses qui restent à larguer, réparties sur les largages qui restent d'ici « marge-fin » (le
+     * premier en a plus), sur des emplacements libres, plutôt près des joueurs. Elles partent ensuite quelques-unes par tick.
+     */
+    private void larguer(Evenement e) {
+        Reglages reg = plugin.reglages();
+        Reglages.Type type = e.type;
+        int reste = e.prevues - e.larguees;
+        long temps = Math.max(0, e.finLargages - tick);
+        int largagesRestants = 1 + (int) (temps / type.entreLargages());
+        int n = (int) Math.ceil((double) reste / largagesRestants);
+        if (e.largages == 0) {
+            n = (int) Math.ceil(n * type.premierLargage());
+        }
+        n = Math.max(1, Math.min(n, reste));
+        List<Emplacements.Place> places = placesLibres(e, n);
+        if (places.isEmpty()) {
+            // tous les emplacements ont déjà une caisse : nouvel essai dans une seconde
+            e.prochainLargage = tick + 20;
+            return;
+        }
+        List<Reglages.Sorte> sortes = sortesDuLargage(e, places.size(), reg.sortes());
+        for (int i = 0; i < places.size(); i++) {
+            e.caisses.add(new Caisse(prochainRang++, places.get(i), sortes.get(i), e.largages, 90f * hasard.nextInt(4)));
+        }
+        e.larguees += places.size();
+        e.largages++;
+        e.videNote = false;
+        e.prochainLargage = tick + type.entreLargages();
+        if (statue != null) {
+            envoyerStatue(statue.lancer());
+        }
+        publier();
+    }
+
+    /** Les sortes des caisses d'un largage : chaque sorte après la première garde sa part exacte des caisses de la vague. */
+    private List<Reglages.Sorte> sortesDuLargage(Evenement e, int n, List<Reglages.Sorte> sortes) {
+        List<Reglages.Sorte> l = new ArrayList<>(n);
+        int total = e.larguees + n;
+        for (int i = 1; i < sortes.size() && l.size() < n; i++) {
+            Reglages.Sorte s = sortes.get(i);
+            int voulues = (int) Math.round(total * s.part() / 100.0) - e.parSorte.getOrDefault(s.id(), 0);
+            voulues = Math.max(0, Math.min(voulues, n - l.size()));
+            for (int j = 0; j < voulues; j++) {
+                l.add(s);
+            }
+            e.parSorte.merge(s.id(), voulues, Integer::sum);
+        }
+        while (l.size() < n) {
+            l.add(sortes.get(0));
+        }
+        Collections.shuffle(l, new java.util.Random(hasard.nextLong()));
+        return l;
+    }
+
+    /**
+     * Au plus « n » emplacements sans caisse à prendre dessus, tirés au hasard : un emplacement a « chute.pres-des-joueurs »
+     * chances de plus pour chaque joueur de l'arène à moins de « chute.rayon-joueurs » blocs.
+     */
+    private List<Emplacements.Place> placesLibres(Evenement e, int n) {
+        Set<Emplacements.Place> prises = new HashSet<>();
         for (Caisse c : e.caisses) {
-            if (c.rendu == null && c.etat == Caisse.Etat.ATTENTE) {
-                if (monde == null) {
-                    monde = Bukkit.getWorld(plugin.reglages().monde());
-                    if (monde == null) {
-                        return;
-                    }
+            if (c.restante()) {
+                prises.add(c.place);
+            }
+        }
+        List<Emplacements.Place> libres = new ArrayList<>();
+        for (Emplacements.Place p : plugin.emplacements().places()) {
+            if (!prises.contains(p)) {
+                libres.add(p);
+            }
+        }
+        if (libres.size() <= n) {
+            Collections.shuffle(libres, new java.util.Random(hasard.nextLong()));
+            return libres;
+        }
+        Reglages.Chute chute = plugin.reglages().chute();
+        double r2 = chute.rayonJoueurs() * chute.rayonJoueurs();
+        List<Vue> joueurs = new ArrayList<>();
+        for (Vue v : liste) {
+            if (v.dansArene && participe(v.joueur)) {
+                joueurs.add(v);
+            }
+        }
+        double[] poids = new double[libres.size()];
+        double somme = 0;
+        for (int i = 0; i < poids.length; i++) {
+            Emplacements.Place p = libres.get(i);
+            int proches = 0;
+            for (Vue v : joueurs) {
+                double dx = v.px - (p.x() + 0.5), dy = v.py - p.y(), dz = v.pz - (p.z() + 0.5);
+                if (dx * dx + dy * dy + dz * dz <= r2) {
+                    proches++;
                 }
-                if (!fabriquer(c, monde, e)) {
+            }
+            poids[i] = 1 + chute.presDesJoueurs() * proches;
+            somme += poids[i];
+        }
+        List<Emplacements.Place> choisies = new ArrayList<>(n);
+        for (int k = 0; k < n; k++) {
+            double x = hasard.nextDouble() * somme;
+            int j = -1;
+            for (int i = 0; i < poids.length; i++) {
+                if (poids[i] <= 0) {
                     continue;
                 }
-                if (++faites >= FABRIQUEES_PAR_TICK) {
+                j = i;
+                x -= poids[i];
+                if (x < 0) {
+                    break;
+                }
+            }
+            if (j < 0) {
+                break;
+            }
+            choisies.add(libres.get(j));
+            somme -= poids[j];
+            poids[j] = 0;
+        }
+        return choisies;
+    }
+
+    /** Les caisses d'un largage partent quelques-unes par tick : fabriquées, puis montrées en haut à chaque joueur de l'arène. */
+    private void fairePartir(Evenement e) {
+        World monde = null;
+        Reglages.Chute chute = plugin.reglages().chute();
+        int parties = 0;
+        for (int i = 0; i < e.caisses.size() && parties < LANCEES_PAR_TICK; i++) {
+            Caisse c = e.caisses.get(i);
+            if (c.etat != Caisse.Etat.ATTENTE) {
+                continue;
+            }
+            if (monde == null) {
+                monde = Bukkit.getWorld(plugin.reglages().monde());
+                if (monde == null) {
                     return;
+                }
+            }
+            if (!fabriquer(c, monde, e)) {
+                e.caisses.remove(i--);
+                e.perdues++;
+                continue;
+            }
+            c.etat = Caisse.Etat.CHUTE;
+            c.depart = tick;
+            c.arrivee = tick + (chute.duree() > 0 ? RETARD_CHUTE + DELAI_MOUVEMENT + chute.duree() : 0);
+            parties++;
+        }
+        if (parties > 0) {
+            // chaque joueur de l'arène les reçoit à son prochain passage, au plus REVUES_PAR_TICK joueurs par tick
+            for (Vue v : liste) {
+                if (v.dansArene) {
+                    v.aRevoir = true;
                 }
             }
         }
@@ -512,42 +693,8 @@ final class Moteur implements Listener {
         }
     }
 
-    private void larguer(int largage) {
-        Evenement e = evenement;
-        World monde = Bukkit.getWorld(plugin.reglages().monde());
-        if (monde == null) {
-            return;
-        }
-        Reglages.Chute chute = plugin.reglages().chute();
-        List<Caisse> lot = new ArrayList<>();
-        for (Caisse c : e.caisses) {
-            if (c.largage == largage && c.etat == Caisse.Etat.ATTENTE) {
-                if (c.rendu == null && !fabriquer(c, monde, e)) {
-                    continue;
-                }
-                c.etat = Caisse.Etat.CHUTE;
-                c.depart = tick;
-                c.arrivee = tick + (chute.duree() > 0 ? RETARD_CHUTE + DELAI_MOUVEMENT + chute.duree() : 0);
-                lot.add(c);
-            }
-        }
-        if (lot.isEmpty()) {
-            return;
-        }
-        // chaque joueur de l'arène les reçoit à son prochain passage, au plus REVUES_PAR_TICK joueurs par tick
-        for (Vue v : liste) {
-            if (v.dansArene) {
-                v.aRevoir = true;
-            }
-        }
-        if (statue != null) {
-            envoyerStatue(statue.lancer());
-        }
-    }
-
     private void atterrir(Caisse c) {
         c.etat = Caisse.Etat.POSEE;
-        evenement.poseesVague++;
         parZone.put(c.rendu.zone, c);
         World monde = Bukkit.getWorld(plugin.reglages().monde());
         Reglages reg = plugin.reglages();
@@ -564,7 +711,10 @@ final class Moteur implements Listener {
         }
     }
 
-    /** Les dernières caisses s'illuminent : plus de vague bloquée par une caisse que personne ne trouve. */
+    /**
+     * Les dernières caisses s'illuminent : un faisceau, une lueur qui se voit à travers les murs, et elles se voient de plus loin.
+     * Plus de vague bloquée par une caisse que personne ne trouve.
+     */
     private void reveler() {
         Evenement e = evenement;
         e.revelationFaite = true;
@@ -572,19 +722,38 @@ final class Moteur implements Listener {
         if (monde == null) {
             return;
         }
+        Reglages reg = plugin.reglages();
         int n = 0;
         for (Caisse c : e.caisses) {
-            if (c.restante() && c.etat != Caisse.Etat.ATTENTE && !c.sorte.faisceau() && !c.revelee) {
+            if (c.restante() && c.etat != Caisse.Etat.ATTENTE && c.rendu != null && !c.sorte.faisceau() && !c.revelee) {
                 fabrique.reveler(c, monde);
                 c.revelee = true;
                 n++;
-                jouer(monde, new Location(monde, c.x, c.y + 1, c.z), plugin.reglages().sons().revelation());
+                Location l = new Location(monde, c.x, c.y + c.sorte.taille(), c.z);
+                jouer(monde, l, reg.sons().revelation());
+                particules(monde, l, reg.particules().revelation());
+                // la lueur chez ceux qui la voient déjà ; les autres l'ont avec la caisse
+                List<Object> lueur = new ArrayList<>(c.rendu.corpsRevele.length);
+                for (Object o : c.rendu.corpsRevele) {
+                    if (o != null) {
+                        lueur.add(o);
+                    }
+                }
+                if (!lueur.isEmpty()) {
+                    Object lot = pont.lot(lueur);
+                    for (Vue v : liste) {
+                        if (v.corps.get(c.rang)) {
+                            envoyer(v, lot);
+                        }
+                    }
+                }
             }
         }
         if (n > 0) {
+            int enJeu = e.enJeu();
             for (Vue v : liste) {
                 if (v.dansArene) {
-                    plugin.textes().envoyer(v.joueur, "revelation", "restantes", Integer.toString(e.restantes()));
+                    plugin.textes().envoyer(v.joueur, "revelation", "restantes", Integer.toString(enJeu), "caisses", plugin.textes().caisses(enJeu));
                     v.aRevoir = true;
                 }
             }
@@ -593,14 +762,14 @@ final class Moteur implements Listener {
 
     private void finVague() {
         Evenement e = evenement;
-        int ouvertes = e.caisses.size() - e.restantes();
         ActionLog.write(plugin, "vagues", e.type.nom() + " vague " + e.vague + "/" + e.type.vagues() + " finie -> "
-                + ouvertes + "/" + e.caisses.size() + " caisses ouvertes");
+                + e.ouvertesVague + "/" + e.larguees + " caisses ouvertes (" + e.prevues + " prévues) en " + e.largages
+                + " largage(s), " + e.maxJoueurs + " joueur(s) au plus dans l'arène");
         retirerCaisses(true);
         if (e.vague < e.type.vagues()) {
             e.pause = true;
             e.finPause = tick + e.type.pause();
-            e.caisses = List.of();
+            e.caisses = new ArrayList<>();
             plugin.textes().diffuser("vague-finie", "nom", e.type.nom(), "vague", Integer.toString(e.vague), "suivante",
                     Integer.toString(e.vague + 1), "vagues", Integer.toString(e.type.vagues()), "pause", Duree.phrase(e.type.pause() * 50L));
             publier();
@@ -613,6 +782,7 @@ final class Moteur implements Listener {
         Evenement e = evenement;
         evenement = null;
         retirerStatue();
+        oublierDelais();
         Textes t = plugin.textes();
         List<Evenement.Compte> podium = e.classement();
         Joueurs joueurs = plugin.joueurs();
@@ -703,7 +873,7 @@ final class Moteur implements Listener {
         }
         for (Caisse c : e.caisses) {
             if (c.etat == Caisse.Etat.OUVERTURE) {
-                interrompre(c, false);
+                interrompre(c, null);
             }
         }
         parZone.clear();
@@ -830,7 +1000,7 @@ final class Moteur implements Listener {
             return;
         }
         v.dernierClic = tick;
-        ouvrir(p, c);
+        ouvrir(p, c, coup);
     }
 
     /** Vrai si ce joueur est en train d'ouvrir une caisse rare : une seule à la fois. */
@@ -847,17 +1017,27 @@ final class Moteur implements Listener {
         return false;
     }
 
-    private void ouvrir(Player p, Caisse c) {
+    /**
+     * Un clic sur une caisse posée. Une caisse ordinaire s'ouvre d'un clic ; une rare en gardant le clic droit dessus
+     * (« ouverture » de sa sorte), sauf pour un joueur Bedrock, qui reste juste près d'elle. Trop tôt après la caisse
+     * précédente, le temps qui reste s'affiche au milieu de l'écran : en gardant le clic, elle s'ouvre dès que c'est possible.
+     */
+    private void ouvrir(Player p, Caisse c, boolean coup) {
         Reglages reg = plugin.reglages();
-        Textes t = plugin.textes();
+        Vue v = vues.get(p.getUniqueId());
         if (c.etat == Caisse.Etat.OUVERTURE) {
-            if (!p.getUniqueId().equals(c.ouvreur)) {
-                t.barreAction(p, "caisse.prise", "joueur", c.nomOuvreur);
+            if (p.getUniqueId().equals(c.ouvreur)) {
+                if (!coup) {
+                    // il garde le clic droit : son jeu redit le clic tous les 4 ticks
+                    c.dernierMaintien = tick;
+                }
+            } else {
+                sousTitre(p, v, "caisse.prise", false, "joueur", c.nomOuvreur);
             }
             return;
         }
         if (ouvreDeja(p.getUniqueId())) {
-            t.barreAction(p, "caisse.une-seule");
+            sousTitre(p, v, "caisse.une-seule", false);
             return;
         }
         if (!c.ouvrable() || !p.isOnline() || p.isDead() || !p.getWorld().getName().equals(reg.monde())) {
@@ -872,31 +1052,45 @@ final class Moteur implements Listener {
             return;
         }
         Location oeil = p.getEyeLocation();
-        double dx = oeil.getX() - c.x, dy = oeil.getY() - (c.y + 0.5), dz = oeil.getZ() - c.z;
-        double portee = reg.ouverture().portee() + 0.75;
+        float k = c.sorte.taille();
+        double dx = oeil.getX() - c.x, dy = oeil.getY() - (c.y + 0.5 * k), dz = oeil.getZ() - c.z;
+        double portee = reg.ouverture().portee() + 0.75 * k;
         if (dx * dx + dy * dy + dz * dz > portee * portee) {
             return;
         }
         long maintenant = System.currentTimeMillis();
         Long libre = delais.get(p.getUniqueId());
         if (!bypass && libre != null && libre > maintenant) {
-            t.barreAction(p, "caisse.delai", "temps", Duree.phrase(libre - maintenant));
+            sousTitre(p, v, "caisse.delai", false, "temps", Duree.dixiemes(libre - maintenant));
+            if (v != null && tick >= v.prochainRefus) {
+                v.prochainRefus = tick + 30;
+                son(p, reg.sons().refus());
+            }
             return;
         }
         if (c.sorte.ouverture() > 0) {
-            commencerOuverture(p, c);
+            boolean sansMaintien = v != null && v.bedrock;
+            if (coup && !sansMaintien) {
+                // un clic gauche ne se garde pas : il faut le clic droit
+                sousTitre(p, v, "rare.maintenir", false, "duree", Duree.phrase(c.sorte.ouverture() * 50L));
+                return;
+            }
+            commencerOuverture(p, c, sansMaintien);
         } else {
             donner(p, c);
         }
     }
 
-    private void commencerOuverture(Player p, Caisse c) {
+    private void commencerOuverture(Player p, Caisse c, boolean sansMaintien) {
         c.etat = Caisse.Etat.OUVERTURE;
         c.ouvreur = p.getUniqueId();
         c.nomOuvreur = p.getName();
         c.finOuverture = tick + c.sorte.ouverture();
         c.prochaineBarre = tick;
-        Object texte = fabrique.etiquetteOuverture(c, p.getName());
+        c.dernierMaintien = tick;
+        c.sansMaintien = sansMaintien;
+        c.pas = 0;
+        Object texte = fabrique.etiquetteOuverture(c, p.getName(), barre(0, "rare"));
         for (Vue v : liste) {
             List<Object> l = new ArrayList<>(c.rendu.corpsLevee.length + 1);
             if (v.corps.get(c.rang)) {
@@ -917,17 +1111,25 @@ final class Moteur implements Listener {
         jouer(monde, new Location(monde, c.x, c.y + 0.5, c.z), plugin.reglages().sons().ouvertureRare());
     }
 
+    /**
+     * Chaque tick d'une ouverture de caisse rare : coupée si le joueur part, s'éloigne ou lâche le clic droit ; sinon sa barre
+     * avance au milieu de son écran et sur l'étiquette de la caisse (vue de tous), avec un son à chaque seconde.
+     */
     private void suivreOuverture(Caisse c, Reglages reg) {
         Player p = Bukkit.getPlayer(c.ouvreur);
         if (p == null || !p.isOnline() || p.isDead() || !p.getWorld().getName().equals(reg.monde())) {
-            interrompre(c, false);
+            interrompre(c, null);
             return;
         }
         Location l = p.getLocation();
         double dx = l.getX() - c.x, dz = l.getZ() - c.z, dy = l.getY() - c.y;
-        double max = reg.ouverture().eloignementMax();
+        double max = reg.ouverture().eloignementMax() + 0.5 * (c.sorte.taille() - 1);
         if (dx * dx + dy * dy + dz * dz > max * max) {
-            interrompre(c, true);
+            interrompre(c, "rare.loin");
+            return;
+        }
+        if (!c.sansMaintien && tick - c.dernierMaintien > reg.ouverture().toleranceMaintien()) {
+            interrompre(c, "rare.lachee");
             return;
         }
         if (tick >= c.finOuverture) {
@@ -935,24 +1137,37 @@ final class Moteur implements Listener {
             return;
         }
         if (tick >= c.prochaineBarre) {
-            c.prochaineBarre = tick + 5;
+            c.prochaineBarre = tick + PAS_BARRE;
             int total = Math.max(1, c.sorte.ouverture());
-            int fait = (int) Math.min(10, Math.round(10.0 * (total - (c.finOuverture - tick)) / total));
-            Textes t = plugin.textes();
-            String barre = t.texte("rare.barre-pleine").repeat(fait) + t.texte("rare.barre-vide").repeat(10 - fait);
-            t.barreAction(p, "rare.ouverture", "barre", barre);
+            long reste = c.finOuverture - tick;
+            String b = barre((total - reste) / (double) total, "rare");
+            plugin.textes().sousTitre(p, c.sansMaintien ? "rare.ouverture-bedrock" : "rare.ouverture", PAS_BARRE * 3, "barre", b,
+                    "temps", Duree.dixiemes(reste * 50));
+            Object texte = fabrique.etiquetteOuverture(c, c.nomOuvreur, b);
+            for (Vue v : liste) {
+                if (v.etiquettes.get(c.rang)) {
+                    envoyer(v, texte);
+                }
+            }
+            int secondes = (int) ((total - reste) / 20);
+            if (secondes > c.pas) {
+                c.pas = secondes;
+                Reglages.Son s = reg.sons().maintien();
+                if (s.existe()) {
+                    p.playSound(p.getLocation(), s.nom(), s.volume(), Math.min(2f, s.hauteur() * (1f + 0.25f * secondes)));
+                }
+            }
         }
     }
 
-    /** Une ouverture de caisse rare s'arrête : la caisse redevient libre. « dire » : le joueur l'apprend. */
-    private void interrompre(Caisse c, boolean dire) {
+    /** Une ouverture de caisse rare s'arrête : la caisse redevient libre. « cle » : ce que le joueur lit au milieu de l'écran. */
+    private void interrompre(Caisse c, String cle) {
         if (c.etat != Caisse.Etat.OUVERTURE) {
             return;
         }
         UUID ouvreur = c.ouvreur;
         c.etat = Caisse.Etat.POSEE;
         c.ouvreur = null;
-        Evenement e = evenement;
         Object texte = fabrique.etiquetteNormale(c);
         for (Vue v : liste) {
             List<Object> l = new ArrayList<>(c.rendu.corpsRepos.length + 1);
@@ -971,24 +1186,21 @@ final class Moteur implements Listener {
             }
         }
         Player p = ouvreur == null ? null : Bukkit.getPlayer(ouvreur);
-        if (dire && p != null) {
-            plugin.textes().barreAction(p, "rare.interrompue");
-            Reglages.Son s = plugin.reglages().sons().interruption();
-            if (s.existe()) {
-                p.playSound(p.getLocation(), s.nom(), s.volume(), s.hauteur());
-            }
+        if (cle != null && p != null) {
+            plugin.textes().sousTitre(p, cle, 40, "duree", Duree.phrase(c.sorte.ouverture() * 50L));
+            son(p, plugin.reglages().sons().interruption());
         }
     }
 
     /** Le joueur qui ouvre une caisse rare prend un coup, meurt, part : l'ouverture s'arrête. */
-    private void interrompreJoueur(UUID id, boolean dire) {
+    private void interrompreJoueur(UUID id, String cle) {
         Evenement e = evenement;
         if (e == null) {
             return;
         }
         for (Caisse c : e.caisses) {
             if (c.etat == Caisse.Etat.OUVERTURE && id.equals(c.ouvreur)) {
-                interrompre(c, dire);
+                interrompre(c, cle);
             }
         }
     }
@@ -1049,15 +1261,17 @@ final class Moteur implements Listener {
                     envoyer(v, c.rendu.toutRetrait);
                 }
             }
+            // partie de chez tout le monde : elle sort de la vague (sans effet si la vague a changé)
+            c.parti = true;
+            e.caisses.remove(c);
         });
         World monde = p.getWorld();
         Location l = new Location(monde, c.x, c.y + 0.5, c.z);
         if (rare) {
             // Le son de récompense d'une caisse rare n'est que pour celui qui l'a ouverte
-            Reglages.Son s = reg.sons().rareOuverte();
-            if (s.existe()) {
-                p.playSound(p.getLocation(), s.nom(), s.volume(), s.hauteur());
-            }
+            son(p, reg.sons().rareOuverte());
+            t.sousTitre(p, "rare.reussie", 30);
+            particules(monde, l, reg.particules().ouvertureRare());
         } else {
             jouer(monde, l, reg.sons().ouverture());
         }
@@ -1082,7 +1296,14 @@ final class Moteur implements Listener {
             }
             journal.append(journal.isEmpty() ? "" : ", ").append(lot.ligne().isEmpty() ? lot.id() : Textes.brut(lot.ligne()));
         }
-        delais.put(p.getUniqueId(), System.currentTimeMillis() + reg.ouverture().delaiJoueur());
+        long maintenant = System.currentTimeMillis(), delai = reg.ouverture().delaiJoueur();
+        delais.put(p.getUniqueId(), maintenant + delai);
+        Vue vue = vues.get(p.getUniqueId());
+        if (vue != null && delai > 0 && !p.hasPermission("shcargaison.bypass")) {
+            // le délai jusqu'à la prochaine caisse, en barre d'action (voir afficherDelais)
+            vue.debutDelai = maintenant;
+            vue.finDelai = maintenant + delai;
+        }
         e.compter(p.getUniqueId(), p.getName(), rare, tick);
         plugin.joueurs().caisse(p.getUniqueId(), p.getName(), rare);
         ActionLog.write(plugin, "caisses", p.getName() + " -> " + c.sorte.nom() + " (" + journal + ")");
@@ -1151,6 +1372,7 @@ final class Moteur implements Listener {
         UUID id = p.getUniqueId();
         Vue v = new Vue(p, tours++);
         v.pret = tick + plugin.reglages().ecran().reprise();
+        v.bedrock = bedrock(p);
         Vue ancienne = vues.put(id, v);
         if (ancienne != null) {
             liste.remove(ancienne);
@@ -1197,12 +1419,13 @@ final class Moteur implements Listener {
         Player p = e.getPlayer();
         UUID id = p.getUniqueId();
         plusTard(() -> {
-            interrompreJoueur(id, false);
+            interrompreJoueur(id, null);
             editeur.quitter(id);
             Vue v = vues.get(id);
             if (v != null && v.joueur == p) {
                 vues.remove(id);
                 liste.remove(v);
+                dansArene.remove(id);
             }
         });
     }
@@ -1212,7 +1435,7 @@ final class Moteur implements Listener {
     public void onMonde(PlayerChangedWorldEvent e) {
         UUID id = e.getPlayer().getUniqueId();
         plusTard(() -> {
-            interrompreJoueur(id, false);
+            interrompreJoueur(id, null);
             Vue v = vues.get(id);
             if (v != null) {
                 toutRetirer(v);
@@ -1251,7 +1474,7 @@ final class Moteur implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onMort(PlayerDeathEvent e) {
         UUID id = e.getPlayer().getUniqueId();
-        plusTard(() -> interrompreJoueur(id, true));
+        plusTard(() -> interrompreJoueur(id, null));
     }
 
     /** Le jeu du joueur a fini de charger le monde : tout part maintenant. */
@@ -1283,7 +1506,7 @@ final class Moteur implements Listener {
             return;
         }
         UUID id = victime.getUniqueId();
-        plusTard(() -> interrompreJoueur(id, true));
+        plusTard(() -> interrompreJoueur(id, "rare.coup"));
     }
 
     // ------------------------------------------------------------------ ce que voit un joueur
@@ -1298,6 +1521,7 @@ final class Moteur implements Listener {
                 toutRetirer(v);
             }
             v.dansArene = false;
+            dansArene.remove(v.uuid);
             v.aRevoir = false;
             return;
         }
@@ -1306,6 +1530,7 @@ final class Moteur implements Listener {
             return;
         }
         v.dansArene = true;
+        dansArene.add(v.uuid);
         v.aRevoir = false;
         v.px = l.getX();
         v.py = l.getY();
@@ -1361,7 +1586,8 @@ final class Moteur implements Listener {
         boolean vivante = c.etat == Caisse.Etat.CHUTE || c.etat == Caisse.Etat.POSEE || c.etat == Caisse.Etat.OUVERTURE;
         boolean posee = c.etat == Caisse.Etat.POSEE || c.etat == Caisse.Etat.OUVERTURE;
         boolean charge = chunk(v, c.x, c.z);
-        double dist = ecran.distance(), marge = 4;
+        // les dernières caisses (révélées) se voient de plus loin
+        double dist = c.revelee ? Math.max(ecran.distance(), ecran.distanceRevelation()) : ecran.distance(), marge = 4;
 
         // le corps, avec le parachute pendant la chute et la zone cliquable une fois posée
         if (v.corps.get(rang)) {
@@ -1397,6 +1623,13 @@ final class Moteur implements Listener {
                     v.parachute.set(rang);
                 }
                 v.enHaut.set(rang);
+            }
+            if (c.revelee) {
+                for (Object o : r.corpsRevele) {
+                    if (o != null) {
+                        lot.add(o);
+                    }
+                }
             }
             if (c.etat == Caisse.Etat.OUVERTURE) {
                 for (Object o : r.corpsLevee) {
@@ -1455,7 +1688,7 @@ final class Moteur implements Listener {
         }
 
         // le faisceau
-        double df = ecran.distanceFaisceau();
+        double df = c.revelee ? Math.max(ecran.distanceFaisceau(), ecran.distanceRevelation()) : ecran.distanceFaisceau();
         boolean faisceau = c.aFaisceau() && r.faisceau >= 0;
         if (v.faisceaux.get(rang)) {
             if (!faisceau || d2 > (df + marge) * (df + marge)) {
@@ -1606,6 +1839,77 @@ final class Moteur implements Listener {
 
     // ------------------------------------------------------------------ effets
 
+    /** Au milieu de l'écran (sous-titre) ; sans « force », pas plus d'un tous les 4 ticks pour ce joueur. */
+    private void sousTitre(Player p, Vue v, String cle, boolean force, String... remplacements) {
+        if (v != null && !force) {
+            if (tick < v.prochainSousTitre) {
+                return;
+            }
+            v.prochainSousTitre = tick + 4;
+        }
+        plugin.textes().sousTitre(p, cle, 15, remplacements);
+    }
+
+    /** Une barre de dix cases remplie à « fait » (de 0 à 1), avec « cle.barre-pleine » et « cle.barre-vide » de messages.yml. */
+    private String barre(double fait, String cle) {
+        Textes t = plugin.textes();
+        int n = (int) Math.max(0, Math.min(10, Math.round(10 * fait)));
+        return t.texte(cle + ".barre-pleine").repeat(n) + t.texte(cle + ".barre-vide").repeat(10 - n);
+    }
+
+    /**
+     * Le délai avant la prochaine caisse de chaque joueur de l'arène, en barre d'action après chaque caisse ouverte, puis
+     * « prête » quand il peut en ouvrir une autre.
+     */
+    private void afficherDelais() {
+        long maintenant = System.currentTimeMillis();
+        Textes t = plugin.textes();
+        for (Vue v : liste) {
+            if (v.finDelai == 0) {
+                continue;
+            }
+            if (!v.dansArene || !v.joueur.isOnline()) {
+                v.finDelai = 0;
+                continue;
+            }
+            long reste = v.finDelai - maintenant;
+            if (reste > 0) {
+                double fait = 1 - reste / (double) Math.max(1, v.finDelai - v.debutDelai);
+                t.barreAction(v.joueur, "caisse.attente", "barre", barre(fait, "caisse"), "temps", Duree.dixiemes(reste));
+            } else {
+                v.finDelai = 0;
+                t.barreAction(v.joueur, "caisse.prete");
+            }
+        }
+    }
+
+    /** Fin de la Cargaison : plus de délai affiché (la suivante ne doit pas commencer par un « prête »). */
+    private void oublierDelais() {
+        for (Vue v : liste) {
+            v.finDelai = 0;
+        }
+    }
+
+    private static void son(Player p, Reglages.Son s) {
+        if (s != null && s.existe()) {
+            p.playSound(p.getLocation(), s.nom(), s.volume(), s.hauteur());
+        }
+    }
+
+    /** Un joueur Bedrock (Geyser) : identifiant Floodgate, ou pseudo qui commence par « ouverture.prefixe-bedrock ». */
+    private boolean bedrock(Player p) {
+        if (p.getUniqueId().getMostSignificantBits() == 0L) {
+            return true;
+        }
+        String prefixe = plugin.reglages().ouverture().prefixeBedrock();
+        return !prefixe.isEmpty() && p.getName().startsWith(prefixe);
+    }
+
+    /** Vrai si ce joueur était dans l'arène à son dernier passage (lisible de n'importe quel fil). */
+    boolean estDansArene(UUID id) {
+        return dansArene.contains(id);
+    }
+
     private static void jouer(World monde, Location l, Reglages.Son s) {
         if (s != null && s.existe()) {
             monde.playSound(l, s.nom(), s.volume(), s.hauteur());
@@ -1629,9 +1933,10 @@ final class Moteur implements Listener {
         }
         long maintenant = System.currentTimeMillis();
         long fin = e.pause ? e.finPause : e.finVague;
-        long largage = !e.pause && e.largagesFaits < e.type.largages() ? maintenant + (e.prochainLargage - tick) * 50 : -1;
+        long largage = !e.pause && e.larguees < e.prevues && e.prochainLargage < e.finLargages
+                ? maintenant + Math.max(0, e.prochainLargage - tick) * 50 : -1;
         List<Evenement.Compte> classement = e.classement();
-        instantane = new Instantane(true, e.type.nom(), e.vague, e.type.vagues(), e.pause, e.restantes(), e.caisses.size(),
+        instantane = new Instantane(true, e.type.nom(), e.vague, e.type.vagues(), e.pause, e.restantes(), e.prevues, e.auSol(),
                 maintenant + Math.max(0, fin - tick) * 50, largage, e.nomLanceur == null ? "" : e.nomLanceur,
                 List.copyOf(classement.subList(0, Math.min(3, classement.size()))));
     }
@@ -1642,8 +1947,9 @@ final class Moteur implements Listener {
         if (e == null) {
             return attente == null ? "" : "attente " + attente.type.id();
         }
-        return String.format(Locale.ROOT, "%s, vague %d/%d%s, %d/%d caisses restantes, %d ouvertes", e.type.id(), e.vague, e.type.vagues(),
-                e.pause ? " (pause)" : "", e.restantes(), e.caisses.size(), e.ouvertes);
+        return String.format(Locale.ROOT, "%s, vague %d/%d%s, %d au sol, %d/%d ouvertes (%d prévues pour %d joueur(s)), %d largage(s), %d en tout",
+                e.type.id(), e.vague, e.type.vagues(), e.pause ? " (pause)" : "", e.auSol(), e.ouvertesVague, e.larguees, e.prevues,
+                e.maxJoueurs, e.largages, e.ouvertes);
     }
 
     /** À l'arrêt du plugin : tout est retiré chez chaque joueur. */
@@ -1670,6 +1976,7 @@ final class Moteur implements Listener {
         editeur.fermer();
         evenement = null;
         statue = null;
+        dansArene.clear();
         instantane = Instantane.VIDE;
     }
 }

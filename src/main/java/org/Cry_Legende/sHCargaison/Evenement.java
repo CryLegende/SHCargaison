@@ -4,6 +4,7 @@ import com.destroystokyo.paper.profile.PlayerProfile;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,11 +36,26 @@ final class Evenement {
     boolean pause;
     long finPause;
     long debutVague, finVague;
-    List<Caisse> caisses = List.of();
-    int largagesFaits;
+    /** Plus aucun largage à partir de ce tick : le temps d'ouvrir les dernières caisses avant la fin de la vague. */
+    long finLargages;
+    /**
+     * Les caisses de la vague encore là : en attente de partir, en chute, posées, en ouverture, ou ouvertes le temps de leur
+     * disparition. Une caisse partie de chez tout le monde en sort.
+     */
+    List<Caisse> caisses = new ArrayList<>();
+    /** Caisses par joueur de la vague (tiré entre les deux du type) et le plus de joueurs vus dans l'arène pendant la vague. */
+    double parJoueur;
+    int maxJoueurs;
+    /** Caisses prévues pour la vague : elles suivent les joueurs de l'arène, sans jamais baisser. */
+    int prevues;
+    /** Caisses de la vague déjà larguées, ouvertes, perdues (impossibles à fabriquer) ; largages faits. */
+    int larguees, ouvertesVague, perdues, largages;
+    /** Caisses larguées de chaque sorte (sauf la première), pour garder leur part exacte. */
+    final Map<String, Integer> parSorte = new HashMap<>();
     long prochainLargage;
+    /** Le sol s'est vidé depuis le dernier largage : le suivant a déjà été avancé. */
+    boolean videNote;
     boolean revelationFaite;
-    int poseesVague;
     /** Ce que chacun a ouvert pendant toute la Cargaison (toutes vagues) : lu aussi par PlaceholderAPI. */
     final Map<UUID, Compte> comptes = new ConcurrentHashMap<>();
     int ouvertes, rares;
@@ -56,8 +72,13 @@ final class Evenement {
         return lanceur != null;
     }
 
-    /** Les caisses de la vague pas encore ouvertes, largages à venir compris. */
+    /** Les caisses de la vague pas encore ouvertes, celles des largages à venir comprises. */
     int restantes() {
+        return Math.max(0, prevues - ouvertesVague - perdues);
+    }
+
+    /** Les caisses encore à prendre en ce moment : sur le point de partir, en chute, posées ou en ouverture. */
+    int enJeu() {
         int n = 0;
         for (Caisse c : caisses) {
             if (c.restante()) {
@@ -67,11 +88,11 @@ final class Evenement {
         return n;
     }
 
-    /** Les caisses tombées et pas encore ouvertes (en chute, posées, en ouverture). */
-    int aTerre() {
+    /** Les caisses posées et pas encore ouvertes. */
+    int auSol() {
         int n = 0;
         for (Caisse c : caisses) {
-            if (c.etat == Caisse.Etat.CHUTE || c.etat == Caisse.Etat.POSEE || c.etat == Caisse.Etat.OUVERTURE) {
+            if (c.etat == Caisse.Etat.POSEE || c.etat == Caisse.Etat.OUVERTURE) {
                 n++;
             }
         }
@@ -88,6 +109,7 @@ final class Evenement {
         }
         c.quand = tick;
         ouvertes++;
+        ouvertesVague++;
         if (rare) {
             rares++;
         }

@@ -14,10 +14,10 @@ mots:
   joueur: "joueur"
   joueurs: "joueurs"
 
-# Le départ, à tous les joueurs : {nom}, {duree} (de toute la Cargaison), {lanceur} (fusée)
+# Le départ, à tous les joueurs : {nom}, {duree} (la plus longue de toute la Cargaison), {lanceur} (fusée)
 debut:
-  serveur: "&7&l« &e&lSH &8&l» &fLa &e{nom} &ftombe dans l'arène, des caisses arrivent pendant &e{duree} &f!\n&7🔎 &fᴏʙᴊᴇᴄᴛɪꜰ : &7ʀᴀᴍᴀѕѕᴇᴢ ʟᴇ ᴘʟᴜѕ ᴅᴇ ᴄᴀɪѕѕᴇѕ &e[/warp arene]"
-  joueur: "&7&l« &e&lSH &8&l» &6{lanceur} &flance une &e{nom} &f! Des caisses tombent dans l'arène pendant &e{duree}&f.\n&7🔎 &fᴏʙᴊᴇᴄᴛɪꜰ : &7ʀᴀᴍᴀѕѕᴇᴢ ʟᴇ ᴘʟᴜѕ ᴅᴇ ᴄᴀɪѕѕᴇѕ &e[/warp arene]"
+  serveur: "&7&l« &e&lSH &8&l» &fLa &e{nom} &ftombe dans l'arène ! Plus vous êtes nombreux, plus il tombe de caisses.\n&7🔎 &fᴏʙᴊᴇᴄᴛɪꜰ : &7ʀᴀᴍᴀѕѕᴇᴢ ʟᴇ ᴘʟᴜѕ ᴅᴇ ᴄᴀɪѕѕᴇѕ &e[/warp arene]"
+  joueur: "&7&l« &e&lSH &8&l» &6{lanceur} &flance une &e{nom} &f! Plus vous êtes nombreux dans l'arène, plus il tombe de caisses.\n&7🔎 &fᴏʙᴊᴇᴄᴛɪꜰ : &7ʀᴀᴍᴀѕѕᴇᴢ ʟᴇ ᴘʟᴜѕ ᴅᴇ ᴄᴀɪѕѕᴇѕ &e[/warp arene]"
 
 # Le titre à l'écran au départ d'une vague (types.<type>.titre) : debut pour une Cargaison d'une vague, vague sinon
 titre:
@@ -29,8 +29,8 @@ titre:
     sous-titre: "&fVague &e{vague}&f/&e{vagues} &8• &7/warp arene"
 
 vague-finie: "&7&l« &e&lSH &8&l» &fLa &evague {vague} &fest terminée, la &evague {suivante} &ftombe dans &e{pause} &f!\n&7🔎 &fᴏʙᴊᴇᴄᴛɪꜰ : &7ʀᴀᴍᴀѕѕᴇᴢ ʟᴇ ᴘʟᴜѕ ᴅᴇ ᴄᴀɪѕѕᴇѕ &e[/warp arene]"
-# Aux joueurs de l'arène, quand les dernières caisses s'illuminent
-revelation: "&7&l« &e&lSH &8&l» &fLes &e{restantes} &fdernières caisses s'illuminent, trouvez-les !"
+# Aux joueurs de l'arène, quand les dernières caisses s'illuminent : {caisses} (« 1 caisse », « 4 caisses »), {restantes} (le nombre)
+revelation: "&7&l« &e&lSH &8&l» &fLes dernières caisses s'illuminent, &e{caisses} &fà trouver !"
 arret: "&7&l« &c&lSH &8&l» &fLa Cargaison a été arrêtée."
 
 # La fin : « tous » à tout le serveur, « perso » à chaque joueur qui a ouvert une caisse, « meilleur » au premier avant
@@ -52,21 +52,35 @@ caisse:
   # La source d'une caisse d'une Cargaison lancée par un joueur ; vide : le nom de la sorte seul
   source-lanceur: "{nom} de {lanceur}"
   puce: "&8 • "
-  # Barre d'action : trop tôt après la caisse précédente ; une caisse rare qu'un autre ouvre déjà
-  delai: "&7Encore &e{temps} &7avant une autre caisse"
-  prise: "&e{joueur} &7ouvre déjà cette caisse"
-  # Barre d'action : il ouvre déjà une caisse rare, une seule à la fois
-  une-seule: "&7Vous ouvrez déjà une caisse"
+  # Au milieu de l'écran : un clic trop tôt après la caisse précédente ({temps} qui reste ; en gardant le clic, la caisse
+  # s'ouvre dès que c'est possible), une caisse rare qu'un autre ouvre déjà, une caisse rare déjà en cours d'ouverture
+  delai: "&c⌛ &fProchaine caisse dans &e{temps}"
+  prise: "&e{joueur} &fouvre déjà cette caisse"
+  une-seule: "&fVous ouvrez déjà une caisse"
+  # Barre d'action après chaque caisse ouverte, jusqu'à la suivante possible : {barre}, {temps} ; puis « prete »
+  attente: "&7Prochaine caisse {barre} &e{temps}"
+  prete: "&a✔ &fVous pouvez ouvrir une autre caisse"
+  barre-pleine: "&e▮"
+  barre-vide: "&8▮"
 
-# Ouverture d'une caisse rare, dans la barre d'action
+# L'ouverture d'une caisse rare, en gardant le clic droit dessus : au milieu de l'écran de celui qui l'ouvre. {barre} son
+# avancée, {temps} ce qu'il reste, {duree} le temps d'ouverture de la caisse.
 rare:
-  ouverture: "&dOuverture {barre}"
+  ouverture: "{barre} &d{temps}"
+  # Un joueur Bedrock l'ouvre sans garder le clic, en restant près d'elle
+  ouverture-bedrock: "{barre} &d{temps} &7restez près de la caisse"
   barre-pleine: "&d▮"
   barre-vide: "&8▮"
-  interrompue: "&cOuverture interrompue"
+  # Un clic gauche sur une caisse rare : elle s'ouvre au clic droit gardé
+  maintenir: "&dMaintenez le clic droit &fsur la caisse &d{duree}"
+  reussie: "&a✔ &dCaisse rare ouverte"
+  # Ouverture coupée : clic droit lâché trop tôt, trop loin de la caisse, coup d'un autre joueur
+  lachee: "&c✖ &fLâché trop tôt &8• &dmaintenez le clic droit {duree}"
+  loin: "&c✖ &fTrop loin &8• &7restez près de la caisse"
+  coup: "&c✖ &fCoup reçu &8• &7ouverture coupée"
 
 # Les étiquettes au-dessus des caisses, une ligne par élément. <sorte>-lanceur : celle d'une Cargaison lancée par un
-# joueur ({lanceur}). ouverture : pendant qu'un joueur ouvre une caisse rare ({joueur}).
+# joueur ({lanceur}). ouverture : pendant qu'un joueur ouvre une caisse rare ({joueur}, {barre} son avancée, vue de tous).
 etiquette:
   ordinaire:
     - "&6&l« &e&lCARGAISON &6&l»"
@@ -76,22 +90,26 @@ etiquette:
     - "&7(Clic droit)"
   rare:
     - "&5&l« &d&lCARGAISON RARE &5&l»"
-    - "&7(Clic droit, 3 secondes)"
+    - "&d(Maintenez clic droit 3 s)"
   rare-lanceur:
     - "&5&l« &d&lCAISSE RARE DE {lanceur} &5&l»"
-    - "&7(Clic droit, 3 secondes)"
+    - "&d(Maintenez clic droit 3 s)"
   ouverture:
-    - "&d{joueur} &7ouvre la caisse..."
+    - "&d{joueur} &7ouvre la caisse"
+    - "{barre}"
 
 # Le nom au-dessus de la statue du lanceur
 statue:
   titre: "&e&lCargaison de {lanceur}"
 
-# %shcargaison_barre%, pour la barre du haut (TAB) : {nom}, {restantes}, {temps}, {largage}, {vague}, {vagues},
-# {suivante}, {mes} (caisses du joueur), {lanceur}
+# %shcargaison_barre%, pour la barre du haut (TAB) : {nom}, {restantes} (caisses de la vague pas encore ouvertes, largages à
+# venir compris), {au-sol} (posées en ce moment), {temps}, {largage} (temps avant le prochain largage), {vague}, {vagues},
+# {suivante}, {mes} (caisses du joueur), {lanceur}. « dehors » pour les joueurs hors de l'arène, « arene » et
+# « arene-largage » (un largage arrive) pour ceux de l'arène, « pause » pour tous entre deux vagues.
 barre:
-  en-cours: "&e&l{nom} &8• &f{restantes} &7caisses restantes &8• &f{temps} &8• &7vos caisses &f{mes} &8• &7/warp arene"
-  en-cours-largage: "&e&l{nom} &8• &f{restantes} &7caisses &8• &7largage dans &f{largage} &8• &7vos caisses &f{mes} &8• &7/warp arene"
+  dehors: "&e&l{nom} &8• &fdes caisses tombent dans l'arène &8• &7vos caisses &f{mes} &8• &e/warp arene"
+  arene: "&e&l{nom} &8• &f{au-sol} &7caisses au sol &8• &7vos caisses &f{mes} &8• &f{temps}"
+  arene-largage: "&e&l{nom} &8• &f{au-sol} &7caisses au sol &8• &7largage dans &f{largage} &8• &7vos caisses &f{mes}"
   pause: "&e&l{nom} &8• &7vague &f{suivante}&7/&f{vagues} &7dans &f{temps} &8• &7/warp arene"
 
 placeholders:
@@ -100,7 +118,7 @@ placeholders:
 
 # /cargaison
 commande:
-  en-cours: "&7&l« &e&lSH &8&l» &fLa &e{nom} &fest en cours, &e{restantes} &fcaisses à prendre, &e{temps} &frestantes. Vous en avez ouvert &e{mes}&f. &e[/warp arene]"
+  en-cours: "&7&l« &e&lSH &8&l» &fLa &e{nom} &fest en cours, &e{au-sol} &fcaisses au sol et &e{restantes} &fencore à prendre. Vous en avez ouvert &e{mes}&f. &e[/warp arene]"
   pause: "&7&l« &e&lSH &8&l» &fLa vague &e{suivante} &fde la &e{nom} &ftombe dans &e{temps}&f. &e[/warp arene]"
   prochaine: "&7&l« &e&lSH &8&l» &fPas de Cargaison en cours, elle tombe chaque jour dans l'arène."
   stats: "&8 • &7Vous avez ouvert &e{total} caisses&7, dont &d{rares} rares&7. Record &e{meilleure}&7, &e{victoires} &7fois premier."

@@ -32,6 +32,14 @@ final class Caisse {
     String nomOuvreur;
     long finOuverture;
     long prochaineBarre;
+    /** Dernier tick où le joueur qui ouvre la caisse rare gardait le clic droit dessus (son jeu le redit tous les 4 ticks). */
+    long dernierMaintien;
+    /** Ouverte par un joueur Bedrock : elle s'ouvre sans garder le clic, en restant près d'elle. */
+    boolean sansMaintien;
+    /** Secondes d'ouverture déjà sonnées. */
+    int pas;
+    /** Retirée de chez tout le monde : elle sort de la vague. */
+    boolean parti;
     /** Le faisceau de révélation a été ajouté (dernières caisses). */
     boolean revelee;
 
@@ -70,9 +78,12 @@ final class Caisse {
      * aucune entité n'existe pour elle, seulement ses numéros.
      */
     static final class Rendu {
-        /** Le modèle : apparition en haut (chute) ou au sol, données, objet, glissement vers le sol, levée, repos, saut, fin. */
+        /**
+         * Le modèle : apparition en haut (chute) ou au sol, données, objet, glissement vers le sol, levée, repos, saut, fin, et
+         * la lueur des dernières caisses (chaque case null si rien).
+         */
         int[] corps;
-        Object[] corpsHaut, corpsSol, corpsDonnees, corpsObjets, corpsChute, corpsLevee, corpsRepos, corpsPop, corpsFin;
+        Object[] corpsHaut, corpsSol, corpsDonnees, corpsObjets, corpsChute, corpsLevee, corpsRepos, corpsPop, corpsFin, corpsRevele;
         /** Le parachute : apparition en haut, données, objet, glissement, repli. */
         int[] parachute;
         Object[] paraHaut, paraDonnees, paraObjets, paraChute, paraRepli;
