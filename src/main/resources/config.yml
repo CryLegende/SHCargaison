@@ -390,12 +390,19 @@ fusees:
     delai: 30m
 
 sons:
+  # Une caisse se pose, entendu autour de la caisse.
   atterrissage: "block.wood.fall 1 0.6"
+  # Une caisse ordinaire s'ouvre, entendu autour de la caisse.
   ouverture: "block.barrel.open 1 1"
+  # Un joueur commence à ouvrir une caisse rare, entendu autour de la caisse.
   ouverture-rare: "block.chest.open 1 0.7"
-  rare-ouverte: "entity.player.levelup 0.6 1.4"
-  interruption: "block.note_block.bass 1 0.5"
+  # Caisse rare ouverte : la récompense, pour celui qui l'a ouverte seulement.
+  rare-ouverte: "entity.player.levelup 0.5 1"
+  # Ouverture d'une caisse rare coupée (coup reçu) : pour celui qui l'ouvrait seulement.
+  interruption: "block.note_block.bass 0.35 0.6"
+  # Fusée de Cargaison lancée par un joueur, entendu autour de lui.
   fusee: "entity.firework_rocket.launch 1 1"
+  # Les dernières caisses s'illuminent, entendu autour de chaque caisse.
   revelation: "block.beacon.activate 0.8 1.4"
 
 particules:

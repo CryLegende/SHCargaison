@@ -1052,7 +1052,15 @@ final class Moteur implements Listener {
         });
         World monde = p.getWorld();
         Location l = new Location(monde, c.x, c.y + 0.5, c.z);
-        jouer(monde, l, rare ? reg.sons().rareOuverte() : reg.sons().ouverture());
+        if (rare) {
+            // Le son de récompense d'une caisse rare n'est que pour celui qui l'a ouverte
+            Reglages.Son s = reg.sons().rareOuverte();
+            if (s.existe()) {
+                p.playSound(p.getLocation(), s.nom(), s.volume(), s.hauteur());
+            }
+        } else {
+            jouer(monde, l, reg.sons().ouverture());
+        }
         particules(monde, l, reg.particules().ouverture());
 
         List<Lot> lots = Tirage.tirer(c.sorte.lots(), c.sorte.parId(), c.sorte.lotsParCaisse(), LocalDate.now(PARIS), p::hasPermission,
