@@ -48,7 +48,7 @@ class TirageTest {
 
     @Test
     void lePoidsDecide_pasLeRangDansLeFichier() {
-        // le lot rare est le dernier de la liste : avec CrazyEnvoys il sortait deux fois moins que prévu
+        // le lot rare est le dernier de la liste : sa chance ne dépend pas de sa place
         List<Lot> lots = List.of(lot("commun", 80, 0), lot("moyen", 15, 1), lot("rare", 5, 2));
         SplittableRandom r = new SplittableRandom(7);
         Map<String, Integer> n = new HashMap<>();

@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/** Durées, emplacements (dont la reprise de CrazyEnvoys) et statistiques (dont la reprise de SHDataPlaceholders). */
+/** Durées, emplacements et statistiques. */
 class DonneesTest {
 
     @Test
@@ -32,23 +32,6 @@ class DonneesTest {
     }
 
     @Test
-    void repriseDesEmplacementsDeCrazyEnvoys() {
-        String users = """
-                Next-Envoy: 1795887000041
-                Center: World:arene, X:-24, Y:76, Z:117
-                Locations:
-                  Spawns:
-                  - World:arene, X:-41, Y:71, Z:113
-                  - World:arene, X:-40, Y:71, Z:130
-                  - World:spawn, X:1, Y:2, Z:3
-                  - World:arene, X:-41, Y:71, Z:113
-                Autre: rien
-                """;
-        List<Emplacements.Place> p = Emplacements.depuisCrazyEnvoys(users, "arene");
-        assertEquals(List.of(new Emplacements.Place(-41, 71, 113), new Emplacements.Place(-40, 71, 130)), p);
-    }
-
-    @Test
     void emplacementsAllerRetour() throws Exception {
         Emplacements e = new Emplacements(List.of(new Emplacements.Place(1, 70, -3)), new Emplacements.Statue(-24.5, 76, 117.5, 90));
         e.ajouter(new Emplacements.Place(5, 71, 8));
@@ -62,14 +45,6 @@ class DonneesTest {
         y.loadFromString(vide.ecrire());
         assertEquals(0, Emplacements.lire(y).nombre());
         assertNull(Emplacements.lire(y).statue());
-    }
-
-    @Test
-    void repriseDuCompteurDeSHDataPlaceholders() {
-        assertEquals(7, Joueurs.caissesDepuisCompteur("{\n  \"cargaison\": 28\n}"));
-        assertEquals(2184, Joueurs.caissesDepuisCompteur("{\"lb_vert\": 2, \"cargaison\": 8735}"));
-        assertEquals(-1, Joueurs.caissesDepuisCompteur("{\"lb_vert\": 2}"));
-        assertEquals(0, Joueurs.caissesDepuisCompteur("{\"cargaison\": 0}"));
     }
 
     @Test
@@ -90,20 +65,16 @@ class DonneesTest {
     }
 
     @Test
-    void recompensesEnAttenteEtHistoriqueAllerRetour() throws Exception {
+    void recompensesEnAttenteAllerRetour() throws Exception {
         Joueurs j = new Joueurs();
         UUID a = UUID.randomUUID();
-        j.historique = false;
         j.caisse(a, "Nina", false);
-        // l'historique s'ajoute à ce qu'il a déjà ouvert
-        j.ajouterHistorique(a, 40);
         j.ajouterAttente(a, new Joueurs.Attente("Double Cargaison", "37 caisses", List.of("shcrates givekey Nina ordinaire 1 physical",
                 "say \"quote\" et \\ barre")));
         YamlConfiguration y = new YamlConfiguration();
         y.loadFromString(j.ecrire());
         Joueurs relu = Joueurs.lire(y);
-        assertEquals(41, relu.fiche(a).total());
-        assertEquals(false, relu.historique);
+        assertEquals(1, relu.fiche(a).total());
         assertEquals(true, relu.aEnAttente(a));
         List<Joueurs.Attente> l = relu.prendreAttente(a);
         assertEquals(1, l.size());
@@ -112,9 +83,9 @@ class DonneesTest {
         assertEquals(List.of("shcrates givekey Nina ordinaire 1 physical", "say \"quote\" et \\ barre"), l.get(0).commandes());
         assertEquals(false, relu.aEnAttente(a));
         assertEquals(List.of(), relu.prendreAttente(a));
-        // un fichier d'avant (sans la clé) : l'historique est déjà repris
+        // un fichier qui porte encore le repère historique-repris se lit sans erreur
         YamlConfiguration ancien = new YamlConfiguration();
-        ancien.loadFromString("joueurs: {}\n");
-        assertEquals(true, Joueurs.lire(ancien).historique);
+        ancien.loadFromString("historique-repris: true\njoueurs:\n  " + a + ":\n    nom: \"Nina\"\n    total: 9\n");
+        assertEquals(9, Joueurs.lire(ancien).fiche(a).total());
     }
 }

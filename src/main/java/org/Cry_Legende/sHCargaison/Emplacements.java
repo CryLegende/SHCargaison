@@ -6,8 +6,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * emplacements.yml : où les caisses peuvent tomber (un bloc par emplacement, la caisse se pose dessus, au centre) et où se
@@ -28,8 +26,6 @@ final class Emplacements {
             return String.format(Locale.ROOT, "%.2f %.2f %.2f %.1f", x, y, z, yaw);
         }
     }
-
-    private static final Pattern CRAZY = Pattern.compile("World:([^,]+),\\s*X:(-?\\d+),\\s*Y:(-?\\d+),\\s*Z:(-?\\d+)");
 
     private final List<Place> places;
     private Statue statue;
@@ -115,37 +111,5 @@ final class Emplacements {
             }
         }
         return sb.toString();
-    }
-
-    /**
-     * Les emplacements de CrazyEnvoys (users.yml, Locations.Spawns : « World:arene, X:-41, Y:71, Z:113 ») qui sont dans ce
-     * monde. Leur Y est le bloc où la caisse était posée.
-     */
-    static List<Place> depuisCrazyEnvoys(String texte, String monde) {
-        List<Place> out = new ArrayList<>();
-        boolean dans = false;
-        for (String ligne : texte.split("\\R")) {
-            String t = ligne.trim();
-            if (t.startsWith("Spawns:")) {
-                dans = true;
-                continue;
-            }
-            if (dans && !t.startsWith("-")) {
-                if (!t.isEmpty()) {
-                    dans = false;
-                }
-                continue;
-            }
-            if (dans) {
-                Matcher m = CRAZY.matcher(t);
-                if (m.find() && m.group(1).trim().equalsIgnoreCase(monde)) {
-                    Place p = new Place(Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4)));
-                    if (!out.contains(p)) {
-                        out.add(p);
-                    }
-                }
-            }
-        }
-        return out;
     }
 }

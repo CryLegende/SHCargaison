@@ -11,14 +11,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.UUID;
-import java.util.stream.Stream;
 
 /** La Cargaison : des caisses tombent du ciel dans l'arène, affichées par paquets, lancées par le serveur ou par un joueur. */
 public final class SHCargaison extends JavaPlugin {
@@ -61,12 +55,6 @@ public final class SHCargaison extends JavaPlugin {
         ecritureJoueurs = new Ecriture(new File(getDataFolder(), "joueurs.yml").toPath());
         boolean premier = !new File(getDataFolder(), "joueurs.yml").exists();
         if (premier) {
-            joueurs.historique = false;
-        }
-        if (!joueurs.historique) {
-            reprendreHistorique();
-        }
-        if (premier) {
             // les commandes du premier démarrage, une fois les placeholders du plugin enregistrés
             List<String> premieres = reglages.premierDemarrage();
             if (!premieres.isEmpty()) {
@@ -105,69 +93,13 @@ public final class SHCargaison extends JavaPlugin {
                 + ", " + joueurs.nombre() + " joueur(s) dans les statistiques" + (moteur.pont.gestes() ? "" : ", statue sans gestes (serveur)") + ".");
     }
 
-    /**
-     * emplacements.yml, et au premier démarrage les emplacements de CrazyEnvoys (plugins/CrazyEnvoys/users.yml) qui sont dans
-     * le monde de l'arène. Sans l'un ni l'autre, il naît vide.
-     */
+    /** emplacements.yml ; sans lui, il naît vide. */
     private Emplacements chargerEmplacements() throws IOException {
         File f = new File(getDataFolder(), "emplacements.yml");
         if (!f.exists()) {
-            Emplacements e = new Emplacements(List.of(), null);
-            Path crazy = getDataFolder().toPath().resolveSibling("CrazyEnvoys").resolve("users.yml");
-            if (Files.exists(crazy)) {
-                List<Emplacements.Place> places = Emplacements.depuisCrazyEnvoys(Files.readString(crazy, StandardCharsets.UTF_8), reglages.monde());
-                e = new Emplacements(places, null);
-                getLogger().info(places.size() + " emplacement(s) repris de CrazyEnvoys (users.yml).");
-            }
-            Ecriture.ecrire(f.toPath(), e.ecrire());
+            Ecriture.ecrire(f.toPath(), new Emplacements(List.of(), null).ecrire());
         }
         return Emplacements.lire(lire("emplacements.yml"));
-    }
-
-    /**
-     * Au premier démarrage : le total de caisses de chaque joueur d'après le compteur « cargaison » de SHDataPlaceholders
-     * (CrazyEnvoys y ajoutait 1 par lot, 4 lots par caisse). Les fichiers sont lus hors du fil principal.
-     */
-    private void reprendreHistorique() {
-        Path dossier = getDataFolder().toPath().resolveSibling("SHDataPlaceholders").resolve("userdata");
-        if (!Files.isDirectory(dossier)) {
-            joueurs.historique = true;
-            sauverJoueurs();
-            return;
-        }
-        Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
-            Map<UUID, Integer> totaux = new HashMap<>();
-            try (Stream<Path> fichiers = Files.list(dossier)) {
-                for (Path p : (Iterable<Path>) fichiers::iterator) {
-                    String nom = p.getFileName().toString();
-                    if (!nom.endsWith(".json")) {
-                        continue;
-                    }
-                    try {
-                        UUID id = UUID.fromString(nom.substring(0, nom.length() - 5));
-                        int caisses = Joueurs.caissesDepuisCompteur(Files.readString(p, StandardCharsets.UTF_8));
-                        if (caisses > 0) {
-                            totaux.put(id, caisses);
-                        }
-                    } catch (IllegalArgumentException | IOException ignored) {
-                        // fichier d'un autre format : ignoré
-                    }
-                }
-            } catch (IOException e) {
-                getLogger().warning("Historique de SHDataPlaceholders illisible : " + e.getMessage());
-            }
-            // sur le fil principal, sans lire le moindre fichier de joueur : le pseudo vient à sa prochaine caisse
-            Bukkit.getScheduler().runTask(this, () -> {
-                long caisses = 0;
-                for (Map.Entry<UUID, Integer> e : totaux.entrySet()) {
-                    joueurs.ajouterHistorique(e.getKey(), e.getValue());
-                    caisses += e.getValue();
-                }
-                joueurs.historique = true;
-                sauverJoueurs();
-                getLogger().info("Historique repris de SHDataPlaceholders : " + totaux.size() + " joueur(s), " + caisses + " caisse(s).");
-            });
-        });
     }
 
     /** À l'arrêt, PlugMan compris : tout est retiré chez chaque joueur, les statistiques sont écrites. */

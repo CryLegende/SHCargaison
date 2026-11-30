@@ -9,8 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * joueurs.yml : les statistiques de chaque joueur. Lisible depuis n'importe quel fil (PlaceholderAPI) : chaque joueur a une
@@ -39,24 +37,12 @@ final class Joueurs {
     record Attente(String evenement, String caisses, List<String> commandes) {
     }
 
-    private static final Pattern CARGAISON = Pattern.compile("\"cargaison\"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)");
-
     private final Map<UUID, Fiche> fiches = new ConcurrentHashMap<>();
     private final Map<UUID, List<Attente>> attentes = new ConcurrentHashMap<>();
-    /** Faux tant que l'historique de SHDataPlaceholders n'a pas été repris (premier démarrage, ou arrêt avant la fin). */
-    volatile boolean historique = true;
 
     Fiche fiche(UUID id) {
         Fiche f = fiches.get(id);
         return f == null ? Fiche.VIDE : f;
-    }
-
-    /** Ajoute à son total les caisses de l'historique (un joueur qui en a déjà ouvert les garde). */
-    void ajouterHistorique(UUID id, int caisses) {
-        fiches.compute(id, (k, f) -> {
-            Fiche a = f == null ? Fiche.VIDE : f;
-            return new Fiche(a.nom(), a.total() + caisses, a.rares(), a.meilleure(), a.victoires(), a.participations());
-        });
     }
 
     void ajouterAttente(UUID id, Attente a) {
@@ -104,7 +90,6 @@ final class Joueurs {
 
     static Joueurs lire(YamlConfiguration f) {
         Joueurs j = new Joueurs();
-        j.historique = f.getBoolean("historique-repris", true);
         ConfigurationSection a = f.getConfigurationSection("en-attente");
         if (a != null) {
             for (String cle : a.getKeys(false)) {
@@ -151,8 +136,6 @@ final class Joueurs {
         liste.sort(Comparator.comparingInt((Map.Entry<UUID, Fiche> e) -> e.getValue().total()).reversed());
         StringBuilder sb = new StringBuilder(64 + liste.size() * 120);
         sb.append("# Statistiques de la Cargaison par joueur, écrites par le plugin.\n");
-        sb.append("# historique-repris : le compteur de SHDataPlaceholders a été ajouté aux totaux (sinon, refait au démarrage).\n");
-        sb.append("historique-repris: ").append(historique).append('\n');
         if (!attentes.isEmpty()) {
             // les récompenses de meilleur collecteur de joueurs partis avant la fin, données à leur prochaine connexion
             sb.append("en-attente:\n");
@@ -189,18 +172,5 @@ final class Joueurs {
     /** Une chaîne YAML entre guillemets doubles, avec ses « \ » et « " » échappés. */
     private static String guillemets(String s) {
         return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
-    }
-
-    /**
-     * Le nombre de caisses d'un fichier de SHDataPlaceholders (userdata/&lt;uuid&gt;.json), d'après son compteur
-     * « cargaison » : CrazyEnvoys y ajoutait 1 par lot, et une caisse donnait 4 lots. -1 sans compteur.
-     */
-    static int caissesDepuisCompteur(String json) {
-        Matcher m = CARGAISON.matcher(json);
-        if (!m.find()) {
-            return -1;
-        }
-        double lots = Double.parseDouble(m.group(1));
-        return lots <= 0 ? 0 : (int) Math.round(lots / 4.0);
     }
 }
