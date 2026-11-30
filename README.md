@@ -91,7 +91,7 @@ Le journal passe par SHLogs (dossier SHCargaison) : `caisses` (chaque caisse ouv
 | Commande | Alias | Description | Permission |
 |---|---|---|---|
 | `/cargaison` | `/carg`, `/envoy`, `/envoys` | La Cargaison en cours ou la prochaine, et vos statistiques. | `shcargaison.use` |
-| `/shcargaison` | `/crazyenvoys` | Administration de SHCargaison. | `shcargaison.admin.<sous-commande>` |
+| `/shcargaison` | — | Administration de SHCargaison. | `shcargaison.admin.<sous-commande>` |
 
 Sous-commandes de `/shcargaison` :
 

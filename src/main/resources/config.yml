@@ -33,7 +33,6 @@
 #   /shcargaison statue                 La statue du lanceur se tiendra là où on est, tournée comme on regarde.
 #   /shcargaison info                   État, emplacements, temps pris par le plugin, paquets envoyés, erreurs.
 #   /shcargaison reload                 Relit config.yml, messages.yml et emplacements.yml.
-#   L'ancien nom /crazyenvoys marche aussi pour /shcargaison.
 #
 # Permissions :
 #   shcargaison.use                     /cargaison et ouvrir les caisses (tous les joueurs).

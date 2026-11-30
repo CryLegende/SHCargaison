@@ -19,8 +19,6 @@ commands:
   shcargaison:
     description: Administration de SHCargaison.
     usage: /<command> <start|stop|edit|lots|flare|statue|info|reload>
-    aliases:
-      - crazyenvoys
 
 permissions:
   shcargaison.use:
