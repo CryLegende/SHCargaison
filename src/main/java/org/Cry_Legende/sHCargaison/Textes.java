@@ -36,12 +36,21 @@ final class Textes {
     private final Map<String, String> survols = new HashMap<>();
     private final String survolDefaut;
     private final boolean papi;
+    /** Durées des titres (titrePourTous, titre). */
+    private final Title.Times temps;
     /** Envoie un même message à tous les joueurs d'un coup (le moteur), ou null : un par un. */
     private java.util.function.Consumer<Component> diffuseur;
 
     Textes(YamlConfiguration fichier, boolean papi) {
+        this(fichier, papi, new Reglages.Titres(250, 2500, 600));
+    }
+
+    /** « titres » : les durées des titres (config.yml, affichage.titres). */
+    Textes(YamlConfiguration fichier, boolean papi, Reglages.Titres titres) {
         this.fichier = fichier;
         this.papi = papi;
+        this.temps = Title.Times.times(Duration.ofMillis(titres.apparition()), Duration.ofMillis(titres.maintien()),
+                Duration.ofMillis(titres.disparition()));
         ConfigurationSection s = fichier.getConfigurationSection("survols");
         if (s != null) {
             for (String commande : s.getKeys(false)) {
@@ -145,8 +154,7 @@ final class Textes {
             return;
         }
         boolean parJoueur = papi && (haut.indexOf('%') >= 0 || bas.indexOf('%') >= 0);
-        Title commun = parJoueur ? null : Title.title(composant(haut, null), composant(bas, null),
-                Title.Times.times(Duration.ofMillis(250), Duration.ofMillis(2500), Duration.ofMillis(600)));
+        Title commun = parJoueur ? null : Title.title(composant(haut, null), composant(bas, null), temps);
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (commun != null) {
                 p.showTitle(commun);
@@ -182,8 +190,7 @@ final class Textes {
         if (haut.isEmpty() && bas.isEmpty()) {
             return;
         }
-        joueur.showTitle(Title.title(composant(haut, joueur), composant(bas, joueur),
-                Title.Times.times(Duration.ofMillis(250), Duration.ofMillis(2500), Duration.ofMillis(600))));
+        joueur.showTitle(Title.title(composant(haut, joueur), composant(bas, joueur), temps));
     }
 
     /** Le composant d'un texte : placeholders du joueur (s'il y en a un), couleurs, retours à la ligne, commandes cliquables. */

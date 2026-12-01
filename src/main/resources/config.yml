@@ -405,6 +405,11 @@ affichage:
   luminosite:
     bloc: 15
     ciel: 15
+  # Titres au milieu de l'écran (début, vague, fin...) : fondu d'apparition, temps affiché, fondu de disparition
+  titres:
+    apparition: 250ms
+    maintien: 2500ms
+    disparition: 600ms
 
 # La statue géante du joueur qui a lancé la Cargaison (sa place : /shcargaison statue)
 statue:

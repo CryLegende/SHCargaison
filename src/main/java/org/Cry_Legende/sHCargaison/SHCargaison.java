@@ -3,6 +3,7 @@ package org.Cry_Legende.sHCargaison;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -40,7 +41,7 @@ public final class SHCargaison extends JavaPlugin {
                 }
             }
             reglages = lireReglages();
-            textes = new Textes(lireTextes(), papi);
+            textes = new Textes(lireTextes(), papi, reglages.titres());
             emplacements = chargerEmplacements();
             File j = new File(getDataFolder(), "joueurs.yml");
             if (j.exists()) {
@@ -132,7 +133,7 @@ public final class SHCargaison extends JavaPlugin {
         try {
             r = lireReglages();
             fichier = "messages.yml";
-            t = new Textes(lireTextes(), papi);
+            t = new Textes(lireTextes(), papi, r.titres());
             fichier = "emplacements.yml";
             e = Emplacements.lire(lire("emplacements.yml"));
         } catch (RuntimeException ex) {
@@ -218,16 +219,32 @@ public final class SHCargaison extends JavaPlugin {
         }
     }
 
+    /**
+     * config.yml : les options nouvelles du jar y sont ajoutées (jamais les types, caisses et fusées d'exemple), puis le
+     * fichier est relu tel quel ; une option qui manque encore prend la valeur du jar.
+     */
     private Reglages lireReglages() {
-        Reglages r = Reglages.lire(lire("config.yml"), defauts("config.yml"));
+        charger("config.yml", "types", "caisses", "fusees");
+        Reglages r = Reglages.lire(lire("config.yml"), defauts("config.yml"),
+                avertissement -> getLogger().warning("config.yml, " + avertissement + "."));
         Reglages.verifierBlocs(r);
         return r;
     }
 
+    /** messages.yml, complété des textes nouveaux du jar (jamais ses survols d'exemple), le jar en valeurs par défaut. */
     private YamlConfiguration lireTextes() {
-        YamlConfiguration fichier = lire("messages.yml");
-        fichier.setDefaults(defauts("messages.yml"));
-        return fichier;
+        return charger("messages.yml", "survols");
+    }
+
+    private YamlConfiguration charger(String nom, String... contenus) {
+        try {
+            return FichierConfig.charger(this, nom, contenus);
+        } catch (InvalidConfigurationException e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            throw new IllegalArgumentException(nom + " illisible, " + cause.getMessage());
+        } catch (Exception e) {
+            throw new IllegalArgumentException(nom + " illisible, " + e.getMessage());
+        }
     }
 
     private YamlConfiguration lire(String nom) {

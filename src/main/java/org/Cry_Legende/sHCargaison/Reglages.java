@@ -18,11 +18,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** Ce que dit config.yml, lu une fois et vérifié : une valeur fausse arrête la lecture avec la clé fautive. */
 record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute chute, Ouverture ouverture, int revelation,
                 Color lueurRevelation, Faisceau faisceauRare, Faisceau faisceauRevelation, Ecran ecran, Statue statue,
-                Map<String, Fusee> fusees, Sons sons, Particules particules, Editeur editeur, List<String> premierDemarrage) {
+                Map<String, Fusee> fusees, Sons sons, Particules particules, Editeur editeur, List<String> premierDemarrage,
+                Titres titres) {
 
     /**
      * Un type de Cargaison, lancé par /shcargaison start &lt;type&gt; ou par une fusée. Les caisses d'une vague suivent les
@@ -76,6 +78,10 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
     record Statue(float taille, int tempo, double distance, double hauteurTexte) {
     }
 
+    /** Durées d'un titre au milieu de l'écran, en millisecondes : fondu d'apparition, maintien, fondu de disparition. */
+    record Titres(long apparition, long maintien, long disparition) {
+    }
+
     record Fusee(String id, String type, Material objet, String modele, boolean brille, int joueursMinimum, long delai) {
     }
 
@@ -116,7 +122,16 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
     // ------------------------------------------------------------------ lecture
 
     static Reglages lire(YamlConfiguration fichier, YamlConfiguration defauts) {
-        Lecteur l = new Lecteur(fichier, defauts);
+        return lire(fichier, defauts, avertissement -> { });
+    }
+
+    /**
+     * Comme {@link #lire(YamlConfiguration, YamlConfiguration)} ; un nom d'objet du jeu inconnu (bloc, objet,
+     * particule renommés par une mise à jour de Minecraft) n'arrête pas la lecture : « avertir » le reçoit et
+     * l'entrée est ignorée.
+     */
+    static Reglages lire(YamlConfiguration fichier, YamlConfiguration defauts, Consumer<String> avertir) {
+        Lecteur l = new Lecteur(fichier, defauts, avertir);
         String monde = l.texte("monde").trim();
         if (monde.isEmpty()) {
             throw new IllegalArgumentException("« monde » : le nom du monde de l'arène");
@@ -209,7 +224,12 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
             if (!types.containsKey(type)) {
                 throw new IllegalArgumentException("« " + p + ".type » : « " + type + " » n'est pas dans types");
             }
-            fusees.put(id.toLowerCase(Locale.ROOT), new Fusee(id.toLowerCase(Locale.ROOT), type, l.objet(p + ".objet"), l.modele(p + ".modele"),
+            Material objetFusee = l.objetFacultatif(p + ".objet");
+            if (objetFusee == null) {
+                l.avertir("« " + p + ".objet » : « " + l.texte(p + ".objet").trim() + " » n'est pas un objet du jeu, fusée ignorée");
+                continue;
+            }
+            fusees.put(id.toLowerCase(Locale.ROOT), new Fusee(id.toLowerCase(Locale.ROOT), type, objetFusee, l.modele(p + ".modele"),
                     l.bool(p + ".brille"), l.entier(p + ".joueurs-minimum", 0, 1000), l.millis(p + ".delai")));
         }
 
@@ -222,7 +242,9 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
                 l.entier("revelation.restantes", 0, 1000), l.couleur("revelation.lueur"), l.faisceau("faisceaux.rare"),
                 l.faisceau("faisceaux.revelation"), ecran, statue,
                 Collections.unmodifiableMap(fusees), sons, particules,
-                new Editeur(l.reel("editeur.distance", 8, 256), l.objet("editeur.outil")), commandes(l, "premier-demarrage"));
+                new Editeur(l.reel("editeur.distance", 8, 256), l.objetOuJar("editeur.outil")), commandes(l, "premier-demarrage"),
+                new Titres(l.millis("affichage.titres.apparition"), l.millis("affichage.titres.maintien"),
+                        l.millis("affichage.titres.disparition")));
     }
 
     private static Lot lot(Lecteur l, String p, String id, int rang) {
@@ -230,8 +252,12 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
         List<Lot.Objet> objets = new ArrayList<>();
         for (String o : l.textesFacultatifs(p + ".objets")) {
             String[] mots = o.trim().split("\\s+");
-            Material m = Material.matchMaterial(mots[0]);
-            if (m == null || air(m)) {
+            Material m = NomsJeu.materiau(mots[0], null, null);
+            if (m == null) {
+                l.avertir("« " + p + ".objets » : « " + mots[0] + " » n'est pas un objet du jeu, objet ignoré");
+                continue;
+            }
+            if (air(m)) {
                 throw new IllegalArgumentException("« " + p + ".objets » : « " + mots[0] + " » n'est pas un objet du jeu");
             }
             int n = 1;
@@ -269,12 +295,16 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
         List<Partie> out = new ArrayList<>();
         List<?> brut = l.listeFacultative(cle);
         for (int i = 0; i < brut.size(); i++) {
-            out.add(partie(cle + "[" + (i + 1) + "]", brut.get(i)));
+            Partie partie = partie(l, cle + "[" + (i + 1) + "]", brut.get(i));
+            if (partie != null) {
+                out.add(partie);
+            }
         }
         return List.copyOf(out);
     }
 
-    private static Partie partie(String chemin, Object brut) {
+    /** Un display du modèle, ou null (avec un avertissement) quand son objet ou son bloc n'existe pas dans le jeu. */
+    private static Partie partie(Lecteur l, String chemin, Object brut) {
         if (!(brut instanceof Map<?, ?> m)) {
             throw new IllegalArgumentException("« " + chemin + " » : une liste de réglages (objet, taille, ...)");
         }
@@ -285,12 +315,20 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
         }
         Material materiau = null;
         if (!objet.isEmpty()) {
-            materiau = Material.matchMaterial(objet);
-            if (materiau == null || air(materiau)) {
+            materiau = NomsJeu.materiau(objet, null, null);
+            if (materiau == null) {
+                l.avertir("« " + chemin + ".objet » : « " + objet + " » n'est pas un objet du jeu, display ignoré");
+                return null;
+            }
+            if (air(materiau)) {
                 throw new IllegalArgumentException("« " + chemin + ".objet » : « " + objet + " » n'est pas un objet du jeu");
             }
         }
         String donneesBloc = bloc.isEmpty() ? null : nomBloc(bloc);
+        if (donneesBloc != null && !blocConnu(donneesBloc)) {
+            l.avertir("« " + chemin + ".bloc » : « " + bloc + " » n'est pas un bloc du jeu, display ignoré");
+            return null;
+        }
         if (!modele.isEmpty() && NamespacedKey.fromString(modele) == null) {
             throw new IllegalArgumentException("« " + chemin + ".modele » : « " + modele + " » n'est pas un nom de modèle (monpack:caisse)");
         }
@@ -299,7 +337,8 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
         try {
             contexte = ItemDisplay.ItemDisplayTransform.valueOf(c);
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("« " + chemin + ".transformation » : « " + c + " » n'existe pas (FIXED, GROUND, HEAD, GUI, NONE...)");
+            l.avertir("« " + chemin + ".transformation » : « " + c + " » n'existe pas (FIXED, GROUND, HEAD, GUI, NONE...), FIXED à la place");
+            contexte = ItemDisplay.ItemDisplayTransform.FIXED;
         }
         Object d = m.get("decalage"), a = m.get("angle"), taille = m.get("taille");
         float tx, ty, tz;
@@ -335,6 +374,18 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
             return b;
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new IllegalArgumentException("« " + cle + " » : « " + nom + " » n'est pas un bloc du jeu");
+        }
+    }
+
+    /** Vrai si le serveur connaît ce bloc ; toujours vrai sans serveur (le serveur le vérifie au chargement). */
+    private static boolean blocConnu(String nom) {
+        if (Bukkit.getServer() == null) {
+            return true;
+        }
+        try {
+            return !Bukkit.createBlockData(nom).getMaterial().isAir();
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return false;
         }
     }
 
@@ -408,10 +459,16 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
     /** Lit une clé dans le fichier du serveur, sinon dans celui du jar, et dit laquelle est fausse. */
     private static final class Lecteur {
         private final YamlConfiguration fichier, defauts;
+        private final Consumer<String> avertir;
 
-        Lecteur(YamlConfiguration fichier, YamlConfiguration defauts) {
+        Lecteur(YamlConfiguration fichier, YamlConfiguration defauts, Consumer<String> avertir) {
             this.fichier = fichier;
             this.defauts = defauts;
+            this.avertir = avertir;
+        }
+
+        void avertir(String message) {
+            avertir.accept(message);
         }
 
         private Object valeur(String cle) {
@@ -575,16 +632,29 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
             if (nom.isEmpty()) {
                 return null;
             }
-            Particle p;
-            try {
-                p = Particle.valueOf(nom.toUpperCase(Locale.ROOT));
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("« " + cle + ".type » : « " + nom + " » n'est pas une particule du jeu");
+            Particle p = particuleDuJeu(nom);
+            if (p == null) {
+                avertir("« " + cle + ".type » : « " + nom + " » n'est pas une particule du jeu, aucune particule");
+                return null;
             }
             if (p.getDataType() != Void.class) {
-                throw new IllegalArgumentException("« " + cle + ".type » : la particule « " + nom + " » a besoin d'un réglage en plus (couleur, bloc...), en choisir une autre");
+                avertir("« " + cle + ".type » : la particule « " + nom + " » a besoin d'un réglage en plus (couleur, bloc...), aucune particule ; en choisir une autre");
+                return null;
             }
             return new Particule(p, entier(cle + ".nombre", 0, 500), reel(cle + ".etalement", 0, 8));
+        }
+
+        /** Avec le serveur, le nom du jeu (minecraft:x, x, ancien nom en capitales) ; sans lui, l'ancien nom. */
+        private static Particle particuleDuJeu(String nom) {
+            if (Bukkit.getServer() != null) {
+                return NomsJeu.particule(nom, null, null);
+            }
+            String court = nom.contains(":") ? nom.substring(nom.indexOf(':') + 1) : nom;
+            try {
+                return Particle.valueOf(court.toUpperCase(Locale.ROOT).replace('.', '_'));
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
         }
 
         Faisceau faisceau(String cle) {
@@ -592,16 +662,39 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
             if (bloc.isEmpty()) {
                 throw new IllegalArgumentException("« " + cle + ".bloc » : un bloc (purple_stained_glass)");
             }
+            Object jar = defauts.get(cle + ".bloc");
+            if (!blocConnu(nomBloc(bloc)) && jar != null && !String.valueOf(jar).trim().isEmpty()
+                    && blocConnu(nomBloc(String.valueOf(jar)))) {
+                avertir("« " + cle + ".bloc » : « " + bloc + " » n'est pas un bloc du jeu, « " + String.valueOf(jar).trim() + " » à la place");
+                bloc = String.valueOf(jar).trim();
+            }
             return new Faisceau(nomBloc(bloc), reel(cle + ".largeur", 0.01, 4), reel(cle + ".hauteur", 1, 320));
         }
 
-        Material objet(String cle) {
+        /** Un objet du jeu, ou null s'il n'existe pas ; l'air reste une erreur qui cite la clé. */
+        Material objetFacultatif(String cle) {
             String s = texte(cle).trim();
-            Material m = Material.matchMaterial(s);
-            if (m == null || air(m)) {
+            Material m = NomsJeu.materiau(s, null, null);
+            if (m != null && air(m)) {
                 throw new IllegalArgumentException("« " + cle + " » : « " + s + " » n'est pas un objet du jeu");
             }
             return m;
+        }
+
+        /** Un objet du jeu ; inconnu, celui du jar avec un avertissement, ou une erreur qui cite la clé. */
+        Material objetOuJar(String cle) {
+            Material m = objetFacultatif(cle);
+            if (m != null) {
+                return m;
+            }
+            String s = texte(cle).trim();
+            Object jar = defauts.get(cle);
+            Material j = jar == null ? null : NomsJeu.materiau(String.valueOf(jar), null, null);
+            if (j == null || air(j)) {
+                throw new IllegalArgumentException("« " + cle + " » : « " + s + " » n'est pas un objet du jeu");
+            }
+            avertir("« " + cle + " » : « " + s + " » n'est pas un objet du jeu, « " + jar + " » à la place");
+            return j;
         }
 
         String modele(String cle) {
