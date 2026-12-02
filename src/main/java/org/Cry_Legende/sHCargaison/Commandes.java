@@ -209,9 +209,7 @@ final class Commandes implements TabExecutor {
         }
         int n = objet.getAmount();
         plugin.moteur().surFilPrincipal(() -> {
-            for (ItemStack reste : cible.getInventory().addItem(objet).values()) {
-                cible.getWorld().dropItemNaturally(cible.getLocation(), reste);
-            }
+            Dons.donner(cible, objet);
             t.envoyer(sender, "admin.fusee-donnee", "joueur", cible.getName(), "nombre", Integer.toString(n));
             t.envoyer(cible, n > 1 ? "fusee.recues" : "fusee.recue", "nombre", Integer.toString(n));
             ActionLog.write(plugin, "fusees", sender.getName() + " -> " + n + " fusée(s) " + id + " données à " + cible.getName());

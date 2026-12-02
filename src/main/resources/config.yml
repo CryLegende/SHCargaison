@@ -161,7 +161,7 @@ types:
 #     ligne           Ligne du gain dans le message (sans la puce) ; vide quand une commande écrit déjà la sienne
 #                     (clés de SHCrates, eco give...).
 #     commandes       Commandes lancées par la console.
-#     objets          Objets donnés : « MATERIAU nombre », dans l'inventaire, aux pieds du joueur s'il est plein.
+#     objets          Objets donnés : « MATERIAU nombre », dans l'inventaire, ce qui ne tient pas est posé sur le joueur, à son nom.
 #     sauf-permission Si le joueur a cette permission, il reçoit le lot « sinon » à la place (rien sans sinon).
 #     du, au          Dates (2026-12-01) entre lesquelles le lot peut sortir, comprises. Sans elles : toujours.
 #   Les gains d'une caisse s'affichent dans l'ordre de la liste : mettre les monnaies d'abord, puis les objets.

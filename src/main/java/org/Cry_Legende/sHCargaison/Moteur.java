@@ -1317,10 +1317,7 @@ final class Moteur implements Listener {
     }
 
     private void donnerObjet(Player p, ItemStack objet) {
-        Map<Integer, ItemStack> reste = p.getInventory().addItem(objet);
-        for (ItemStack i : reste.values()) {
-            p.getWorld().dropItemNaturally(p.getLocation(), i);
-        }
+        Dons.donner(p, objet);
     }
 
     // ------------------------------------------------------------------ fusées

@@ -68,7 +68,7 @@ final class Editeur {
         editeurs.add(p.getUniqueId());
         ItemStack outil = moteur.plugin.fusees().outil();
         if (!p.getInventory().containsAtLeast(outil, 1)) {
-            p.getInventory().addItem(outil);
+            Dons.donner(p, outil);
         }
         if (v != null) {
             v.aRevoir = true;
