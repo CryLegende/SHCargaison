@@ -33,6 +33,9 @@ Utilisé sur : **Opale**.
   avance au milieu de l'écran et sur l'étiquette, vue de tous. Lâcher le clic, un coup d'un autre joueur, la mort ou un
   pas de trop coupent l'ouverture (le joueur voit pourquoi), et la caisse reste à prendre. Les joueurs Bedrock l'ouvrent
   sans garder le clic, en restant près d'elle.
+- **Caisse posée solide** (`affichage.boite.solide`) : un shulker invisible, envoyé au seul joueur à la taille de la zone
+  cliquable, fait buter son jeu sur la caisse : personne ne se cache dedans pour ouvrir une rare sans pouvoir être frappé.
+  Un coup donné dans la caisse touche le joueur qui s'y colle (le jeu Bedrock ne bute pas sur ce bloc).
 - **Délai entre deux caisses** : il s'affiche en barre d'action après chaque caisse ; un clic trop tôt affiche ce qui
   reste au milieu de l'écran, et en gardant le clic la caisse s'ouvre dès que c'est possible.
 - **Révélation** : après le dernier largage, quand il ne reste que `revelation` caisses, elles s'illuminent : faisceau,

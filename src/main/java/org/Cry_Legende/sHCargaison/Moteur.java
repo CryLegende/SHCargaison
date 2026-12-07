@@ -696,6 +696,9 @@ final class Moteur implements Listener {
     private void atterrir(Caisse c) {
         c.etat = Caisse.Etat.POSEE;
         parZone.put(c.rendu.zone, c);
+        if (c.rendu.solide >= 0) {
+            parZone.put(c.rendu.solide, c);
+        }
         World monde = Bukkit.getWorld(plugin.reglages().monde());
         Reglages reg = plugin.reglages();
         if (monde != null) {
@@ -1006,7 +1009,45 @@ final class Moteur implements Listener {
             return;
         }
         v.dernierClic = tick;
+        if (coup && frapperDedans(p, c)) {
+            return;
+        }
         ouvrir(p, c, coup);
+    }
+
+    /**
+     * Un coup donné dans une caisse posée touche le joueur qui s'y colle ou s'y tient (un joueur Bedrock, dont le jeu ne
+     * bute pas sur le bloc invisible) : la caisse ne sert pas de bouclier pendant une ouverture rare. Vrai si le coup est parti.
+     */
+    private boolean frapperDedans(Player auteur, Caisse c) {
+        Reglages.Ecran ecran = plugin.reglages().ecran();
+        if (!ecran.boiteSolide() || auteur.isDead()) {
+            return false;
+        }
+        double demi = ecran.boiteLargeur() * c.sorte.taille() / 2 + 0.3, haut = ecran.boiteHauteur() * c.sorte.taille();
+        Location oeil = auteur.getEyeLocation();
+        Player cible = null;
+        double mieux = 4.5 * 4.5;
+        for (Player x : auteur.getWorld().getPlayers()) {
+            if (x == auteur || x.isDead() || x.getGameMode() == GameMode.SPECTATOR || x.getGameMode() == GameMode.CREATIVE
+                    || !auteur.canSee(x)) {
+                continue;
+            }
+            Location l = x.getLocation();
+            if (Math.abs(l.getX() - c.x) > demi || Math.abs(l.getZ() - c.z) > demi || l.getY() < c.y - 1.8 || l.getY() > c.y + haut) {
+                continue;
+            }
+            double d2 = l.clone().add(0, 0.9, 0).distanceSquared(oeil);
+            if (d2 < mieux) {
+                mieux = d2;
+                cible = x;
+            }
+        }
+        if (cible == null) {
+            return false;
+        }
+        auteur.attack(cible);
+        return true;
     }
 
     /** Vrai si ce joueur est en train d'ouvrir une caisse rare : une seule à la fois. */
@@ -1220,11 +1261,15 @@ final class Moteur implements Listener {
         c.etat = Caisse.Etat.OUVERTE;
         c.ouvreur = null;
         parZone.remove((Integer) c.rendu.zone);
+        parZone.remove((Integer) c.rendu.solide);
         for (Vue v : liste) {
             List<Object> l = new ArrayList<>(8);
             List<Integer> retraits = new ArrayList<>();
             if (v.zones.get(c.rang)) {
                 retraits.add(c.rendu.zone);
+                if (c.rendu.solide >= 0) {
+                    retraits.add(c.rendu.solide);
+                }
                 v.zones.clear(c.rang);
             }
             if (v.etiquettes.get(c.rang)) {
@@ -1601,6 +1646,9 @@ final class Moteur implements Listener {
                 }
                 if (v.zones.get(rang)) {
                     retraits.add(r.zone);
+                    if (r.solide >= 0) {
+                        retraits.add(r.solide);
+                    }
                 }
                 v.corps.clear(rang);
                 v.parachute.clear(rang);
@@ -1670,6 +1718,15 @@ final class Moteur implements Listener {
             lot.add(r.zoneAjout);
             if (r.zoneDonnees != null) {
                 lot.add(r.zoneDonnees);
+            }
+            if (r.solide >= 0) {
+                lot.add(r.solideAjout);
+                if (r.solideDonnees != null) {
+                    lot.add(r.solideDonnees);
+                }
+                if (r.solideTaille != null) {
+                    lot.add(r.solideTaille);
+                }
             }
             v.zones.set(rang);
         }

@@ -72,7 +72,7 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
     }
 
     record Ecran(double distance, double distanceTexte, double distanceFaisceau, double distanceRevelation, int periode, int reprise,
-                 double hauteurTexte, float boiteLargeur, float boiteHauteur, int luminositeBloc, int luminositeCiel) {
+                 double hauteurTexte, float boiteLargeur, float boiteHauteur, boolean boiteSolide, int luminositeBloc, int luminositeCiel) {
     }
 
     record Statue(float taille, int tempo, double distance, double hauteurTexte) {
@@ -212,6 +212,7 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
                 l.reel("affichage.distance-faisceau", 0, 512), l.reel("affichage.distance-revelation", 0, 512),
                 l.entier("affichage.periode", 1, 200), l.duree("affichage.reprise", 0, 400),
                 l.reel("affichage.hauteur-texte", -4, 8), l.reel("affichage.boite.largeur", 0.1, 8), l.reel("affichage.boite.hauteur", 0.1, 8),
+                l.bool("affichage.boite.solide"),
                 l.entier("affichage.luminosite.bloc", 0, 15), l.entier("affichage.luminosite.ciel", 0, 15));
 
         Statue statue = new Statue(l.reel("statue.taille", 0.1, 16), l.duree("statue.tempo", 1, 200), l.reel("statue.distance", 8, 512),

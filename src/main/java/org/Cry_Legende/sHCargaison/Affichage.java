@@ -8,6 +8,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Shulker;
 import org.bukkit.entity.TextDisplay;
 
 import java.util.List;
@@ -54,6 +55,11 @@ final class Affichage {
         return new Affichage(pont, monde.createEntity(ou(monde, x, y, z), Interaction.class));
     }
 
+    /** Le bloc invisible qui rend une caisse posée solide : un shulker, seule entité où l'on bute sans qu'elle bouge. */
+    static Affichage solide(Pont pont, World monde, double x, double y, double z) {
+        return new Affichage(pont, monde.createEntity(ou(monde, x, y, z), Shulker.class));
+    }
+
     static Affichage mannequin(Pont pont, World monde, double x, double y, double z) {
         return new Affichage(pont, monde.createEntity(ou(monde, x, y, z), Mannequin.class));
     }
@@ -72,6 +78,10 @@ final class Affichage {
 
     Interaction zone() {
         return (Interaction) entite;
+    }
+
+    Shulker solide() {
+        return (Shulker) entite;
     }
 
     Mannequin mannequin() {

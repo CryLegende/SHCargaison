@@ -401,6 +401,9 @@ affichage:
   boite:
     largeur: 1.0
     hauteur: 1.0
+    # Une caisse posée est solide : on ne peut plus entrer dedans (ni s'y cacher pour ouvrir une rare sans pouvoir être
+    # frappé). Un coup donné dans la caisse touche aussi le joueur qui s'y colle.
+    solide: true
   # Lumière des displays, de 0 à 15 : 15 et 15 les montrent en pleine lumière, de jour comme de nuit
   luminosite:
     bloc: 15

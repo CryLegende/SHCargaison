@@ -7,10 +7,13 @@ import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Shulker;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -64,6 +67,8 @@ final class Fabrique {
     private final Map<String, Gabarit> etiquettes = new HashMap<>();
     /** La zone cliquable de chaque sorte, à la taille de sa caisse. */
     private final Map<String, Gabarit> zones = new HashMap<>();
+    /** Le bloc invisible de chaque sorte, à la taille de sa zone (gardé entier : sa taille part dans un paquet d'attributs). */
+    private final Map<String, Affichage> solides = new HashMap<>();
     private final Gabarit faisceauRare, faisceauRevelation;
     /** Un texte modèle, pour écrire l'étiquette d'une caisse rare en cours d'ouverture. */
     private final Affichage brouillon;
@@ -82,6 +87,9 @@ final class Fabrique {
             in.setInteractionHeight(reglages.ecran().boiteHauteur() * s.taille());
             in.setResponsive(true);
             zones.put(s.id(), new Gabarit(pont.type(z.handle), pont.valeurs(z.handle), null, null, null, null, null, null, null));
+            if (reglages.ecran().boiteSolide()) {
+                solides.put(s.id(), solide(reglages.ecran().boiteLargeur() * s.taille()));
+            }
         }
         faisceauRare = faisceau(reglages.faisceauRare());
         faisceauRevelation = faisceau(reglages.faisceauRevelation());
@@ -89,6 +97,25 @@ final class Fabrique {
     }
 
     // ------------------------------------------------------------------ gabarits
+
+    /**
+     * Un shulker invisible et muet, à la largeur de la zone cliquable : le jeu du joueur bute dessus comme sur un bloc, il ne
+     * peut plus entrer dans la caisse. Le serveur ne le connaît pas : un pas raccourci par le jeu reste un pas permis.
+     */
+    private Affichage solide(float largeur) {
+        Affichage a = Affichage.solide(pont, atelier, 0, 0, 0);
+        Shulker sh = a.solide();
+        sh.setInvisible(true);
+        sh.setSilent(true);
+        sh.setAI(false);
+        sh.setGravity(false);
+        sh.setPeek(0f);
+        AttributeInstance echelle = sh.getAttribute(Attribute.SCALE);
+        if (echelle != null) {
+            echelle.setBaseValue(largeur);
+        }
+        return a;
+    }
 
     /**
      * Les gabarits d'une sorte de caisse, à sa taille : sans « tete: lanceur » pour une Cargaison du serveur, avec le visage
@@ -309,6 +336,15 @@ final class Fabrique {
         r.zoneAjout = pont.apparitionType(zone.type, r.zone, uuid(), c.x, c.y, c.z, 0f);
         r.zoneDonnees = pont.donnees(r.zone, zone.donnees);
         ids.add(r.zone);
+
+        Affichage sol = solides.get(c.sorte.id());
+        if (sol != null) {
+            r.solide = pont.nouvelId(monde);
+            r.solideAjout = pont.apparitionType(pont.type(sol.handle), r.solide, uuid(), c.x, c.y, c.z, 0f);
+            r.solideDonnees = pont.donnees(r.solide, pont.valeurs(sol.handle));
+            r.solideTaille = pont.attributs(r.solide, sol.handle);
+            ids.add(r.solide);
+        }
 
         r.tous = ids.stream().mapToInt(Integer::intValue).toArray();
         r.toutRetrait = pont.retrait(r.tous);

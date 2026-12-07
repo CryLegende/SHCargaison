@@ -97,6 +97,9 @@ final class Caisse {
         /** La zone cliquable. */
         int zone;
         Object zoneAjout, zoneDonnees;
+        /** Le bloc invisible qui rend la caisse solide ; -1 sans lui (« affichage.boite.solide » à false). */
+        int solide = -1;
+        Object solideAjout, solideDonnees, solideTaille;
         /** Tous les numéros d'entité de la caisse, pour un retrait d'un coup. */
         int[] tous;
         /** Les retraits tout faits : toute la caisse, le parachute. */
