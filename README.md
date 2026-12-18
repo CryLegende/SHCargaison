@@ -50,7 +50,7 @@ Utilisé sur : **Opale**.
   le monde sait qui l'a lancée : sa statue géante, à sa peau, danse au milieu de l'arène avec la fusée en main
   (`/shcargaison statue` la place), son visage est sur les parachutes de ses caisses, et leur nom dit « Caisse de … ».
 - **Statistiques** : caisses ouvertes, caisses rares, record, victoires, participations (`joueurs.yml`), pour les
-  placeholders et un classement ajLeaderboards. À la fin d'une Cargaison, chaque joueur qui a ouvert une caisse lit sous sa
+  placeholders et un classement SHTops. À la fin d'une Cargaison, chaque joueur qui a ouvert une caisse lit sous sa
   ligne « vous finissez 3e » une seule ligne sur son record : « Nouveau record ! 14 caisses, contre 11 avant. », « Votre
   record est 12 caisses. », ou « Votre record démarre à 9 caisses. » quand il n'en avait pas (textes `fin.record-nouveau`,
   `fin.record-actuel`, `fin.record-premier` de `messages.yml`).
