@@ -302,33 +302,6 @@ caisses:
         commandes:
           - "experience add {joueur} 15 levels"
 
-# Les thèmes des fêtes, un bloc par thème, au nom de votre choix (minuscules, chiffres et tirets). /shcargaison theme <nom> en
-# allume un, /shcargaison theme aucun l'éteint. Il reste allumé après un redémarrage. Un thème change l'allure des caisses, pas
-# leurs lots, leur taille, leur contour lumineux ni leur ouverture. Dans un thème, une liste de displays par sorte de caisse (son
-# nom dans caisses), écrite comme son modele : garder ses dimensions, la zone à cliquer ne change pas. Une sorte absente garde
-# son allure de tous les jours. Une caisse déjà tombée garde la sienne : le thème vaut à partir du largage suivant.
-themes:
-  cadeau:
-    ordinaire:
-      - bloc: red_wool
-        taille:
-          x: 0.9
-          y: 0.9
-          z: 0.9
-        decalage:
-          x: -0.45
-          y: 0
-          z: -0.45
-      - bloc: yellow_wool
-        taille:
-          x: 0.94
-          y: 0.94
-          z: 0.2
-        decalage:
-          x: -0.47
-          y: 0
-          z: -0.1
-
 # La somme des gains de chaque joueur, à la fin de la Cargaison, toutes vagues comprises (messages.yml, fin.gains) : d'abord les
 # lots « monnaie: true », une ligne chacun, puis les autres à la suite, ceux qui ont un « total » en premier.
 somme:
@@ -539,3 +512,30 @@ editeur:
 # Commandes lancées une seule fois par la console, au tout premier démarrage du plugin (quand joueurs.yml n'existe pas
 # encore), dix secondes après : créer un classement, par exemple. Vide : rien.
 premier-demarrage: []
+
+# Les thèmes des fêtes, un bloc par thème, au nom de votre choix (minuscules, chiffres et tirets). /shcargaison theme <nom> en
+# allume un, /shcargaison theme aucun l'éteint. Il reste allumé après un redémarrage. Un thème change l'allure des caisses, pas
+# leurs lots, leur taille, leur contour lumineux ni leur ouverture. Dans un thème, une liste de displays par sorte de caisse (son
+# nom dans caisses), écrite comme son modele : garder ses dimensions, la zone à cliquer ne change pas. Une sorte absente garde
+# son allure de tous les jours. Une caisse déjà tombée garde la sienne : le thème vaut à partir du largage suivant.
+themes:
+  cadeau:
+    ordinaire:
+      - bloc: red_wool
+        taille:
+          x: 0.9
+          y: 0.9
+          z: 0.9
+        decalage:
+          x: -0.45
+          y: 0
+          z: -0.45
+      - bloc: yellow_wool
+        taille:
+          x: 0.94
+          y: 0.94
+          z: 0.2
+        decalage:
+          x: -0.47
+          y: 0
+          z: -0.1
