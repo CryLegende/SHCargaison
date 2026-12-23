@@ -20,7 +20,7 @@ class TirageTest {
     private static final LocalDate JOUR = LocalDate.of(2026, 11, 28);
 
     private static Lot lot(String id, double poids, int rang) {
-        return new Lot(id, poids, "", List.of(), List.of(), "", "", null, null, rang);
+        return new Lot(id, poids, "", List.of(), List.of(), "", "", null, null, rang, null);
     }
 
     private static Map<String, Lot> parId(List<Lot> lots) {
@@ -87,8 +87,8 @@ class TirageTest {
 
     @Test
     void sinonRemplaceLeLotDejaObtenu() {
-        Lot titre = new Lot("titre", 100, "Titre", List.of(), List.of(), "tag.envoy", "cle", null, null, 0);
-        Lot cle = new Lot("cle", 0, "Clé", List.of(), List.of(), "", "", null, null, 1);
+        Lot titre = new Lot("titre", 100, "Titre", List.of(), List.of(), "tag.envoy", "cle", null, null, 0, null);
+        Lot cle = new Lot("cle", 0, "Clé", List.of(), List.of(), "", "", null, null, 1, null);
         List<Lot> lots = List.of(titre, cle);
         List<Lot> sans = Tirage.tirer(lots, parId(lots), 1, JOUR, p -> false, new SplittableRandom(1));
         assertEquals("titre", sans.get(0).id());
@@ -98,7 +98,7 @@ class TirageTest {
 
     @Test
     void unLotDateNeSortQueDansSesDates() {
-        Lot noel = new Lot("noel", 100, "", List.of(), List.of(), "", "", LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 4), 0);
+        Lot noel = new Lot("noel", 100, "", List.of(), List.of(), "", "", LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 4), 0, null);
         Lot autre = lot("autre", 1, 1);
         List<Lot> lots = List.of(noel, autre);
         for (int i = 0; i < 200; i++) {
@@ -116,8 +116,8 @@ class TirageTest {
     @Test
     void unRemplacantNeDonneJamaisDeuxFoisLeMemeLot() {
         // « titre » et « titre2 » se remplacent par « cle » pour qui a déjà le titre : une seule clé, même si « cle » sort aussi
-        Lot titre = new Lot("titre", 10, "", List.of(), List.of(), "tag.envoy", "cle", null, null, 0);
-        Lot titre2 = new Lot("titre2", 10, "", List.of(), List.of(), "tag.envoy", "cle", null, null, 1);
+        Lot titre = new Lot("titre", 10, "", List.of(), List.of(), "tag.envoy", "cle", null, null, 0, null);
+        Lot titre2 = new Lot("titre2", 10, "", List.of(), List.of(), "tag.envoy", "cle", null, null, 1, null);
         Lot cle = lot("cle", 10, 2);
         List<Lot> lots = List.of(titre, titre2, cle);
         for (int i = 0; i < 300; i++) {

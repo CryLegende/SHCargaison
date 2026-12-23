@@ -49,6 +49,10 @@ fin:
   record-premier: "&8 • &7Votre record démarre à &e{caisses}&7."
   record-actuel: "&8 • &7Votre record est &e{record}&7."
   meilleur: "&7&l« &a&lSH &8&l» &a{nom} &8• &7meilleur collecteur avec {caisses}"
+  # Un peu après : le titre de la somme de ses gains, toutes vagues comprises, puis les gains (config.yml, « total » de chaque
+  # lot) ; « gains-entre » sépare ceux d'une même ligne. Titre vide : pas de somme.
+  gains: "&7&l« &a&lSH &8&l» &a{nom} &8• &7vos gains en tout"
+  gains-entre: "&8, "
   premier: "1er"
   suffixe: "e"
 
@@ -185,6 +189,14 @@ admin:
   hors-ligne: "&7&l« &c&lSH &8&l» &e{joueur} &fn'est pas connecté."
   fusee-donnee: "&7&l« &a&lSH &8&l» &e{nombre} &ffusée(s) donnée(s) à &e{joueur}&f."
   statue: "&7&l« &a&lSH &8&l» &fLa statue se tiendra ici &7({position})&f."
+  # /shcargaison theme : {theme} le thème, {themes} ceux de config.yml
+  theme-actif: "&7&l« &a&lSH &8&l» &fLes caisses portent le thème &e{theme}&f, dès le prochain largage."
+  theme-aucun: "&7&l« &a&lSH &8&l» &fLes caisses reprennent leur allure normale, dès le prochain largage."
+  theme-autre: "&7&l« &6&lSH &8&l» &fLe thème &e{theme} &fn'est pas en cours, rien n'a changé."
+  theme-etat: "&7&l« &e&lSH &8&l» &fThème en cours &e{theme}&f, à choisir parmi &e{themes}&f."
+  theme-liste: "&7&l« &e&lSH &8&l» &fAucun thème en cours, à choisir parmi &e{themes}&f."
+  theme-vide: "&7&l« &6&lSH &8&l» &fIl n'y a aucun thème dans config.yml (themes)."
+  theme-inconnu: "&7&l« &c&lSH &8&l» &fThème inconnu &e{theme}&f, les thèmes sont &e{themes}&f."
   joueur-seulement: "&7&l« &c&lSH &8&l» &fÀ faire en jeu."
   arrete: "&7&l« &c&lSH &8&l» &fLe plugin ne tourne pas, voir /shcargaison info."
   arrete-raison: "&7&l« &c&lSH &8&l» &fAucun affichage, {raison}."
@@ -195,6 +207,7 @@ admin:
   info-calme: "Aucune Cargaison en cours"
   info-sans-statue: "non placée"
   info-cout: "&8 • &fTemps sur le fil principal &e{moyenne} µs &fpar tick en moyenne (&e{par-joueur} µs &fpar joueur connecté), pire &e{pire} µs&f, &e{paquets} &fpaquets par seconde."
+  info-theme: "&8 • &fLes caisses portent le thème &e{theme}&f."
   info-erreurs: "&8 • &c{erreurs} erreur(s), voir la console."
   lots-titre: "&7&l« &e&lSH &8&l» &e{nom} &7({caisse}, {lots} lots par caisse, {part} % des caisses)"
   lots-ligne: "&8 • &f{chance} % &8- &7{quoi} &8(poids {poids})"

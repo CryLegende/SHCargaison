@@ -204,12 +204,17 @@ final class Moteur implements Listener {
 
     /** À appeler une fois au démarrage, puis après chaque rechargement des réglages. */
     void appliquer() {
-        fabrique = new Fabrique(pont, plugin.reglages(), plugin.textes());
+        fabrique = new Fabrique(pont, plugin.reglages(), plugin.textes(), plugin.theme());
         plugin.textes().diffuseur(this::diffuser);
         editeur.refaire();
         for (Vue v : liste) {
             v.aRevoir = true;
         }
+    }
+
+    /** Le thème vient de changer : il vaut pour les caisses des prochains largages, celles déjà parties gardent leur allure. */
+    void habiller() {
+        fabrique.habiller(plugin.theme());
     }
 
     void demarrer() {
@@ -536,8 +541,10 @@ final class Moteur implements Listener {
             return;
         }
         List<Reglages.Sorte> sortes = sortesDuLargage(e, places.size(), reg.sortes());
+        Reglages.Theme theme = plugin.theme();
+        String habit = theme == null ? "" : theme.id();
         for (int i = 0; i < places.size(); i++) {
-            e.caisses.add(new Caisse(prochainRang++, places.get(i), sortes.get(i), e.largages, 90f * hasard.nextInt(4)));
+            e.caisses.add(new Caisse(prochainRang++, places.get(i), sortes.get(i), e.largages, 90f * hasard.nextInt(4), habit));
         }
         e.larguees += places.size();
         e.largages++;
@@ -818,6 +825,8 @@ final class Moteur implements Listener {
                         }
                     }
                 });
+                // la somme de ses gains un peu après, le temps de lire le podium
+                planifier(tick + 1 + i / REVUES_PAR_TICK + plugin.reglages().delaiSomme(), () -> envoyerSomme(c, e.type.nom()));
             }
             Evenement.Compte premier = podium.get(0);
             Player gagnant = Bukkit.getPlayer(premier.id);
@@ -854,6 +863,19 @@ final class Moteur implements Listener {
         publier();
         if (attente != null) {
             departAttente = tick + DELAI_ATTENTE;
+        }
+    }
+
+    /** Ce que ses caisses ont donné à ce joueur pendant toute la Cargaison, additionné ; rien si « fin.gains » est vide. */
+    private void envoyerSomme(Evenement.Compte c, String nom) {
+        Player p = Bukkit.getPlayer(c.id);
+        Textes t = plugin.textes();
+        if (p == null || c.gains.vide() || !t.existe("fin.gains")) {
+            return;
+        }
+        t.envoyer(p, "fin.gains", "nom", nom);
+        for (String ligne : c.gains.lignes(t.texte("caisse.puce"), t.texte("fin.gains-entre"), Largeur.CHAT, Somme.ordre(plugin.reglages().sortes()))) {
+            t.envoyerTexte(p, ligne);
         }
     }
 
@@ -1334,17 +1356,22 @@ final class Moteur implements Listener {
                 ? t.texte("caisse.source-lanceur", "nom", c.sorte.nom(), "lanceur", e.nomLanceur) : c.sorte.nom();
         t.envoyer(p, "caisse.titre", "source", source);
         String puce = t.texte("caisse.puce");
+        Evenement.Compte compte = e.compter(p.getUniqueId(), p.getName(), rare, tick);
         StringBuilder journal = new StringBuilder();
         for (Lot lot : lots) {
             if (!lot.ligne().isEmpty()) {
                 t.envoyerTexte(p, puce + lot.ligne());
             }
+            // un lot sans nombre connu (plafond ou multiplicateur d'un autre plugin) : on regarde de combien il fait monter
+            String mesure = lot.somme() == null ? "" : lot.somme().mesure();
+            long avant = mesure.isEmpty() ? 0 : plugin.nombre(p, mesure);
             for (String cmd : lot.commandes()) {
                 commande(cmd, p.getName());
             }
             for (Lot.Objet o : lot.objets()) {
                 donnerObjet(p, new ItemStack(o.materiau(), o.nombre()));
             }
+            compte.gains.ajouter(lot, mesure.isEmpty() ? 0 : plugin.nombre(p, mesure) - avant);
             journal.append(journal.isEmpty() ? "" : ", ").append(lot.ligne().isEmpty() ? lot.id() : Textes.brut(lot.ligne()));
         }
         long maintenant = System.currentTimeMillis(), delai = reg.ouverture().delaiJoueur();
@@ -1355,7 +1382,6 @@ final class Moteur implements Listener {
             vue.debutDelai = maintenant;
             vue.finDelai = maintenant + delai;
         }
-        e.compter(p.getUniqueId(), p.getName(), rare, tick);
         plugin.joueurs().caisse(p.getUniqueId(), p.getName(), rare);
         ActionLog.write(plugin, "caisses", p.getName() + " -> " + c.sorte.nom() + " (" + journal + ")");
         publier();

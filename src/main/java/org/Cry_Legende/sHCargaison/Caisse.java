@@ -20,6 +20,8 @@ final class Caisse {
     final double x, y, z;
     /** Le sens de la caisse, un quart de tour au hasard : l'avant ne regarde pas partout du même côté. */
     final float yaw;
+    /** Le thème en cours quand elle est partie, vide sans thème : elle le garde, même s'il change avant qu'on l'ouvre. */
+    final String theme;
 
     Etat etat = Etat.ATTENTE;
     /** Tick où elle a commencé à tomber. */
@@ -43,7 +45,7 @@ final class Caisse {
     /** Le faisceau de révélation a été ajouté (dernières caisses). */
     boolean revelee;
 
-    Caisse(int rang, Emplacements.Place place, Reglages.Sorte sorte, int largage, float yaw) {
+    Caisse(int rang, Emplacements.Place place, Reglages.Sorte sorte, int largage, float yaw, String theme) {
         this.rang = rang;
         this.place = place;
         this.sorte = sorte;
@@ -52,6 +54,7 @@ final class Caisse {
         this.y = place.y();
         this.z = place.z() + 0.5;
         this.yaw = yaw;
+        this.theme = theme;
     }
 
     boolean ouvrable() {

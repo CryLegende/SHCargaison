@@ -18,7 +18,7 @@ commands:
       - envoys
   shcargaison:
     description: Administration de SHCargaison.
-    usage: /<command> <start|stop|edit|lots|flare|statue|info|reload>
+    usage: /<command> <start|stop|edit|lots|flare|statue|theme|info|reload>
 
 permissions:
   shcargaison.use:
@@ -40,6 +40,7 @@ permissions:
       shcargaison.admin.lots: true
       shcargaison.admin.flare: true
       shcargaison.admin.statue: true
+      shcargaison.admin.theme: true
       shcargaison.admin.info: true
       shcargaison.admin.reload: true
   shcargaison.admin.start:
@@ -59,6 +60,9 @@ permissions:
     default: op
   shcargaison.admin.statue:
     description: Placer la statue du lanceur.
+    default: op
+  shcargaison.admin.theme:
+    description: Habiller les caisses d'un thème, ou leur rendre leur allure.
     default: op
   shcargaison.admin.info:
     description: Voir l'état et le temps pris par le plugin.

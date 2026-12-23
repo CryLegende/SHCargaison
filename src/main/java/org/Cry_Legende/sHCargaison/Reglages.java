@@ -24,7 +24,10 @@ import java.util.function.Consumer;
 record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute chute, Ouverture ouverture, int revelation,
                 Color lueurRevelation, Faisceau faisceauRare, Faisceau faisceauRevelation, Ecran ecran, Statue statue,
                 Map<String, Fusee> fusees, Sons sons, Particules particules, Editeur editeur, List<String> premierDemarrage,
-                Titres titres) {
+                Titres titres, Map<String, Theme> themes, int delaiSomme) {
+
+    /** Le mot de /shcargaison theme qui retire le thème. */
+    static final String SANS_THEME = "aucun";
 
     /**
      * Un type de Cargaison, lancé par /shcargaison start &lt;type&gt; ou par une fusée. Les caisses d'une vague suivent les
@@ -39,6 +42,14 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
     /** Une sorte de caisse (ordinaire, rare...). « taille » : l'échelle du modèle ; « lueur » : son contour lumineux, ou null. */
     record Sorte(String id, double part, String nom, int lotsParCaisse, int ouverture, boolean faisceau, float taille, Color lueur,
                  List<Partie> modele, List<Lot> lots, Map<String, Lot> parId) {
+    }
+
+    /**
+     * L'habit des caisses pendant une fête : un modèle par sorte de caisse. Une sorte qui n'y est pas garde le sien.
+     *
+     * @param modeles le modèle de chaque sorte habillée, par identifiant de sorte
+     */
+    record Theme(String id, Map<String, List<Partie>> modeles) {
     }
 
     /**
@@ -114,6 +125,16 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
         for (Sorte s : sortes) {
             if (s.id().equalsIgnoreCase(id)) {
                 return s;
+            }
+        }
+        return null;
+    }
+
+    /** Le thème de ce nom, sans tenir compte des majuscules ; null s'il n'existe pas. */
+    Theme theme(String id) {
+        for (Theme t : themes.values()) {
+            if (t.id().equalsIgnoreCase(id)) {
+                return t;
             }
         }
         return null;
@@ -199,6 +220,8 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
             throw new IllegalArgumentException("« caisses » : les parts des sortes après la première dépassent 100 %");
         }
 
+        Map<String, Theme> themes = themes(l, sortes);
+
         double hauteur = l.reel("chute.hauteur", 0, 120);
         int chuteDuree = l.duree("chute.duree", 0, 59);
         Chute chute = new Chute(hauteur, chuteDuree, parties(l, "chute.parachute"), l.reel("chute.pres-des-joueurs", 0, 100),
@@ -245,7 +268,32 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
                 Collections.unmodifiableMap(fusees), sons, particules,
                 new Editeur(l.reel("editeur.distance", 8, 256), l.objetOuJar("editeur.outil")), commandes(l, "premier-demarrage"),
                 new Titres(l.millis("affichage.titres.apparition"), l.millis("affichage.titres.maintien"),
-                        l.millis("affichage.titres.disparition")));
+                        l.millis("affichage.titres.disparition")), themes, l.duree("somme.delai", 0, 20 * 60));
+    }
+
+    /** La section themes du fichier du serveur ; ceux du jar ne sont qu'un exemple. */
+    private static Map<String, Theme> themes(Lecteur l, List<Sorte> sortes) {
+        Map<String, Theme> themes = new LinkedHashMap<>();
+        for (String id : l.clesDuFichier("themes")) {
+            String p = "themes." + id;
+            if (id.equalsIgnoreCase(SANS_THEME)) {
+                throw new IllegalArgumentException("« " + p + " » : « " + SANS_THEME + " » est le mot qui retire le thème, choisir un autre nom");
+            }
+            Map<String, List<Partie>> modeles = new LinkedHashMap<>();
+            for (String nom : l.clesDuFichier(p)) {
+                Sorte sorte = sortes.stream().filter(s -> s.id().equalsIgnoreCase(nom)).findFirst().orElse(null);
+                if (sorte == null) {
+                    l.avertir("« " + p + "." + nom + " » : aucune sorte de caisse de ce nom (caisses), modèle ignoré");
+                    continue;
+                }
+                List<Partie> modele = parties(l, p + "." + nom);
+                if (!modele.isEmpty()) {
+                    modeles.put(sorte.id(), modele);
+                }
+            }
+            themes.put(id, new Theme(id, Collections.unmodifiableMap(modeles)));
+        }
+        return Collections.unmodifiableMap(themes);
     }
 
     private static Lot lot(Lecteur l, String p, String id, int rang) {
@@ -274,8 +322,15 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
             }
             objets.add(new Lot.Objet(m, n));
         }
-        return new Lot(id, poids, l.texteFacultatif(p + ".ligne"), commandes(l, p + ".commandes"), List.copyOf(objets),
-                l.texteFacultatif(p + ".sauf-permission").trim(), l.texteFacultatif(p + ".sinon").trim(), l.date(p + ".du"), l.date(p + ".au"), rang);
+        String ligne = l.texteFacultatif(p + ".ligne"), total = l.texteFacultatif(p + ".total").trim();
+        Somme.Part somme;
+        try {
+            somme = Somme.part(ligne, total, l.boolFacultatif(p + ".monnaie"));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("« " + p + ".total » : " + e.getMessage());
+        }
+        return new Lot(id, poids, Somme.ligne(ligne), commandes(l, p + ".commandes"), List.copyOf(objets),
+                l.texteFacultatif(p + ".sauf-permission").trim(), l.texteFacultatif(p + ".sinon").trim(), l.date(p + ".du"), l.date(p + ".au"), rang, somme);
     }
 
     private static List<String> commandes(Lecteur l, String cle) {
@@ -417,6 +472,17 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
         for (int i = 0; i < r.chute().parachute().size(); i++) {
             objetTenu(r.chute().parachute().get(i).objet(), "chute.parachute[" + (i + 1) + "].objet");
         }
+        for (Theme t : r.themes().values()) {
+            t.modeles().forEach((sorte, modele) -> {
+                for (int i = 0; i < modele.size(); i++) {
+                    String cle = "themes." + t.id() + "." + sorte + "[" + (i + 1) + "]";
+                    objetTenu(modele.get(i).objet(), cle + ".objet");
+                    if (modele.get(i).bloc() != null) {
+                        blocDe(modele.get(i).bloc(), cle + ".bloc");
+                    }
+                }
+            });
+        }
         for (Fusee f : r.fusees().values()) {
             objetTenu(f.objet(), "fusees." + f.id() + ".objet");
         }
@@ -490,6 +556,17 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
                 s = defauts.getConfigurationSection(cle);
             }
             return s == null ? List.of() : new ArrayList<>(s.getKeys(false));
+        }
+
+        /** Les clés d'une section du fichier du serveur seulement : ce que le jar en dit n'est qu'un exemple. */
+        List<String> clesDuFichier(String cle) {
+            ConfigurationSection s = fichier.getConfigurationSection(cle);
+            return s == null ? List.of() : new ArrayList<>(s.getKeys(false));
+        }
+
+        /** Vrai ou faux, faux quand la clé manque. */
+        boolean boolFacultatif(String cle) {
+            return fichier.contains(cle) ? bool(cle) : Boolean.TRUE.equals(defauts.get(cle));
         }
 
         boolean bool(String cle) {

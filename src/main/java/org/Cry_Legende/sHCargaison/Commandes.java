@@ -17,7 +17,7 @@ import java.util.Locale;
 /** /cargaison pour les joueurs, /shcargaison pour les admins (sous-commandes en anglais, comme les autres plugins SH). */
 final class Commandes implements TabExecutor {
 
-    private static final List<String> SOUS = List.of("start", "stop", "edit", "lots", "flare", "statue", "info", "reload");
+    private static final List<String> SOUS = List.of("start", "stop", "edit", "lots", "flare", "statue", "theme", "info", "reload");
 
     private final SHCargaison plugin;
 
@@ -65,6 +65,7 @@ final class Commandes implements TabExecutor {
             case "lots" -> lots(sender, args);
             case "flare" -> fusee(sender, args);
             case "statue" -> statue(sender);
+            case "theme" -> m.surFilPrincipal(() -> theme(sender, args));
             case "info" -> plugin.info(sender);
             case "reload" -> plugin.recharger(sender);
             default -> usage(sender);
@@ -236,6 +237,43 @@ final class Commandes implements TabExecutor {
         });
     }
 
+    /**
+     * Sans rien : le thème en cours et ceux qui existent. Un nom : il habille les prochaines caisses. « aucun » : elles retrouvent
+     * leur allure ; suivi d'un nom, seulement si c'est ce thème-là qui est en cours, pour qu'une fête qui se ferme n'éteigne pas
+     * celle qui vient d'ouvrir. Sur le fil principal.
+     */
+    private void theme(CommandSender sender, String[] args) {
+        Textes t = plugin.textes();
+        String actuel = plugin.nomTheme(), tous = String.join(", ", plugin.reglages().themes().keySet());
+        if (args.length < 2) {
+            t.envoyer(sender, tous.isEmpty() ? "admin.theme-vide" : actuel.isEmpty() ? "admin.theme-liste" : "admin.theme-etat",
+                    "theme", actuel, "themes", tous);
+            return;
+        }
+        if (args[1].equalsIgnoreCase(Reglages.SANS_THEME)) {
+            if (args.length >= 3 && !args[2].equalsIgnoreCase(actuel)) {
+                t.envoyer(sender, "admin.theme-autre", "theme", args[2]);
+                return;
+            }
+            if (!actuel.isEmpty()) {
+                plugin.habiller("");
+                ActionLog.write(plugin, "admin", sender.getName() + " -> thème " + actuel + " retiré");
+            }
+            t.envoyer(sender, "admin.theme-aucun");
+            return;
+        }
+        Reglages.Theme theme = plugin.reglages().theme(args[1]);
+        if (theme == null) {
+            t.envoyer(sender, tous.isEmpty() ? "admin.theme-vide" : "admin.theme-inconnu", "theme", args[1], "themes", tous);
+            return;
+        }
+        if (!theme.id().equals(actuel)) {
+            plugin.habiller(theme.id());
+            ActionLog.write(plugin, "admin", sender.getName() + " -> thème " + theme.id());
+        }
+        t.envoyer(sender, "admin.theme-actif", "theme", theme.id());
+    }
+
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (command.getName().equalsIgnoreCase("cargaison")) {
@@ -263,6 +301,12 @@ final class Commandes implements TabExecutor {
             Bukkit.getOnlinePlayers().stream().map(Player::getName).filter(s -> s.toLowerCase(Locale.ROOT).startsWith(debut)).forEach(out::add);
         } else if (args.length == 3 && sous.equals("flare")) {
             plugin.fusees().types().stream().filter(s -> s.startsWith(debut)).forEach(out::add);
+        } else if (sous.equals("theme") && (args.length == 2 || args.length == 3 && args[1].equalsIgnoreCase(Reglages.SANS_THEME))) {
+            List<String> themes = new ArrayList<>(plugin.reglages().themes().keySet());
+            if (args.length == 2) {
+                themes.add(Reglages.SANS_THEME);
+            }
+            themes.stream().filter(s -> s.toLowerCase(Locale.ROOT).startsWith(debut)).forEach(out::add);
         }
         return out;
     }

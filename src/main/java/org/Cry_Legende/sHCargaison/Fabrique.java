@@ -62,7 +62,9 @@ final class Fabrique {
     /** Le parachute de chaque sorte (à la taille de sa caisse) : celui du serveur, et celui d'un joueur (par joueur et par sorte). */
     private final Map<String, Gabarit[]> parachuteServeur = new HashMap<>();
     private final Map<String, Gabarit[]> parachuteJoueur = new HashMap<>();
-    /** Les caisses d'une Cargaison de joueur dont le modèle a une « tete: lanceur » : par joueur et par sorte. */
+    /** Les caisses habillées par un thème : par thème et par sorte. */
+    private final Map<String, Gabarit[]> corpsTheme = new HashMap<>();
+    /** Les caisses d'une Cargaison de joueur dont le modèle a une « tete: lanceur » : par joueur, par thème et par sorte. */
     private final Map<String, Gabarit[]> corpsJoueur = new HashMap<>();
     private final Map<String, Gabarit> etiquettes = new HashMap<>();
     /** La zone cliquable de chaque sorte, à la taille de sa caisse. */
@@ -73,13 +75,14 @@ final class Fabrique {
     /** Un texte modèle, pour écrire l'étiquette d'une caisse rare en cours d'ouverture. */
     private final Affichage brouillon;
 
-    Fabrique(Pont pont, Reglages reglages, Textes textes) {
+    /** @param theme le thème en cours, null sans thème */
+    Fabrique(Pont pont, Reglages reglages, Textes textes, Reglages.Theme theme) {
         this.pont = pont;
         this.reglages = reglages;
         this.textes = textes;
         this.atelier = Bukkit.getWorlds().get(0);
         for (Reglages.Sorte s : reglages.sortes()) {
-            corps.put(s.id(), modele(s, null));
+            corps.put(s.id(), modele(s, s.modele(), null));
             parachuteServeur.put(s.id(), parachute(null, s.taille()));
             Affichage z = Affichage.zone(pont, atelier, 0, 0, 0);
             Interaction in = z.zone();
@@ -94,6 +97,19 @@ final class Fabrique {
         faisceauRare = faisceau(reglages.faisceauRare());
         faisceauRevelation = faisceau(reglages.faisceauRevelation());
         brouillon = etiquetteModele();
+        habiller(theme);
+    }
+
+    /** Prépare les caisses de ce thème, pour que son premier largage ne coûte pas plus qu'un autre. */
+    void habiller(Reglages.Theme theme) {
+        if (theme != null) {
+            for (Reglages.Sorte s : reglages.sortes()) {
+                List<Reglages.Partie> modele = theme.modeles().get(s.id());
+                if (modele != null) {
+                    corpsTheme.computeIfAbsent(theme.id() + "|" + s.id(), k -> modele(s, modele, null));
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------ gabarits
@@ -120,13 +136,13 @@ final class Fabrique {
     /**
      * Les gabarits d'une sorte de caisse, à sa taille : sans « tete: lanceur » pour une Cargaison du serveur, avec le visage
      * du joueur à sa place pour la sienne. Une sorte avec une lueur a son contour lumineux dès le départ ; les autres
-     * prennent celle des dernières caisses à la révélation.
+     * prennent celle des dernières caisses à la révélation. « modele » : celui de la sorte, ou celui de son thème.
      */
-    private Gabarit[] modele(Reglages.Sorte s, PlayerProfile lanceur) {
+    private Gabarit[] modele(Reglages.Sorte s, List<Reglages.Partie> modele, PlayerProfile lanceur) {
         Reglages.Ecran e = reglages.ecran();
         float k = s.taille();
-        List<Reglages.Partie> parties = new ArrayList<>(s.modele().size());
-        for (Reglages.Partie p : s.modele()) {
+        List<Reglages.Partie> parties = new ArrayList<>(modele.size());
+        for (Reglages.Partie p : modele) {
             if (!p.lanceur() || lanceur != null) {
                 parties.add(p);
             }
@@ -172,18 +188,24 @@ final class Fabrique {
     }
 
     /**
-     * Les gabarits du corps d'une caisse : ceux de la sorte, ou pour la Cargaison d'un joueur, faits une fois avec son
-     * visage si le modèle a une « tete: lanceur ». Une sorte inconnue (retirée par un rechargement) : une erreur.
+     * Les gabarits du corps d'une caisse : ceux de sa sorte, ou de son thème s'il a un modèle pour elle ; pour la Cargaison
+     * d'un joueur, faits une fois avec son visage si le modèle a une « tete: lanceur ». Une sorte inconnue (retirée par un
+     * rechargement) : une erreur. Un thème retiré : l'allure normale.
      */
-    private Gabarit[] gabaritsCorps(Reglages.Sorte s, PlayerProfile lanceur) {
+    private Gabarit[] gabaritsCorps(Caisse c, PlayerProfile lanceur) {
+        Reglages.Sorte s = c.sorte;
         Gabarit[] g = corps.get(s.id());
         if (g == null) {
             throw new IllegalStateException("sorte « " + s.id() + " » absente de config.yml");
         }
-        if (lanceur == null || s.modele().stream().noneMatch(Reglages.Partie::lanceur)) {
-            return g;
+        Reglages.Theme theme = c.theme.isEmpty() ? null : reglages.theme(c.theme);
+        List<Reglages.Partie> habit = theme == null ? null : theme.modeles().get(s.id());
+        List<Reglages.Partie> modele = habit == null ? s.modele() : habit;
+        String cle = habit == null ? "|" + s.id() : theme.id() + "|" + s.id();
+        if (lanceur != null && modele.stream().anyMatch(Reglages.Partie::lanceur)) {
+            return corpsJoueur.computeIfAbsent(lanceur.getId() + "|" + cle, k -> modele(s, modele, lanceur));
         }
-        return corpsJoueur.computeIfAbsent(lanceur.getId() + "|" + s.id(), k -> modele(s, lanceur));
+        return habit == null ? g : corpsTheme.computeIfAbsent(cle, k -> modele(s, habit, null));
     }
 
     /**
@@ -266,7 +288,7 @@ final class Fabrique {
         Caisse.Rendu r = new Caisse.Rendu();
         List<Integer> ids = new ArrayList<>(12);
 
-        Gabarit[] gc = gabaritsCorps(c.sorte, lanceur);
+        Gabarit[] gc = gabaritsCorps(c, lanceur);
         int n = gc.length;
         r.corps = new int[n];
         r.corpsHaut = new Object[n];

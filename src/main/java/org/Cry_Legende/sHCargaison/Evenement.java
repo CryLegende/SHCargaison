@@ -19,6 +19,8 @@ final class Evenement {
         volatile String nom;
         volatile int caisses, rares;
         volatile long quand;
+        /** Ce que ses caisses lui ont donné, additionné. Fil principal seulement. */
+        final Somme gains = new Somme();
 
         Compte(UUID id, String nom) {
             this.id = id;
@@ -99,8 +101,8 @@ final class Evenement {
         return n;
     }
 
-    /** Une caisse ouverte par ce joueur. */
-    void compter(UUID id, String nom, boolean rare, long tick) {
+    /** Une caisse ouverte par ce joueur ; rend son compte, où ses lots s'additionnent. */
+    Compte compter(UUID id, String nom, boolean rare, long tick) {
         Compte c = comptes.computeIfAbsent(id, k -> new Compte(k, nom));
         c.nom = nom;
         c.caisses++;
@@ -113,6 +115,7 @@ final class Evenement {
         if (rare) {
             rares++;
         }
+        return c;
     }
 
     /** Les joueurs du plus grand nombre de caisses au plus petit ; à égalité, celui qui l'a atteint le premier. */

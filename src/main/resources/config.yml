@@ -12,12 +12,15 @@
 # une fusée de Cargaison (section fusees). Celle d'un joueur se reconnaît dans l'arène : sa statue géante danse à
 # l'emplacement de la statue, et son visage est sur les parachutes de ses caisses.
 #
+# Une fête peut habiller les caisses (section themes) : le même format, la même ouverture, une autre allure.
+#
 # Tout est affiché par paquets aux seuls joueurs de l'arène : aucun bloc posé, aucune entité dans le monde, aucun chunk
 # chargé. Rien ne reste dans l'arène après un arrêt du serveur.
 #
 # Fichiers : config.yml (ce fichier), messages.yml (tous les textes), emplacements.yml (les emplacements des caisses et
-# de la statue, écrit par l'éditeur), joueurs.yml (statistiques des joueurs, écrit par le plugin). Tout se change sans
-# toucher au code, puis /shcargaison reload. Un fichier illisible ne change rien : le message nomme le fichier.
+# de la statue, écrit par l'éditeur), joueurs.yml (statistiques des joueurs, écrit par le plugin), etat.yml (le thème en
+# cours, écrit par le plugin). Tout se change sans toucher au code, puis /shcargaison reload. Un fichier illisible ne change
+# rien : le message nomme le fichier.
 #
 # Commandes :
 #   /cargaison                          La Cargaison en cours ou la prochaine, et les statistiques du joueur.
@@ -31,6 +34,9 @@
 #   /shcargaison lots [caisse]          La vraie chance de chaque lot d'être dans une caisse, aujourd'hui.
 #   /shcargaison flare <joueur> [fusee] [nombre]   Donne des fusées de Cargaison (sans type : la première).
 #   /shcargaison statue                 La statue du lanceur se tiendra là où on est, tournée comme on regarde.
+#   /shcargaison theme                  Le thème en cours, et ceux qui existent.
+#   /shcargaison theme <thème>          Habille les caisses de ce thème, dès le prochain largage et jusqu'au prochain changement.
+#   /shcargaison theme aucun [thème]    Rend leur allure aux caisses. Avec un nom, seulement si c'est ce thème qui est en cours.
 #   /shcargaison info                   État, emplacements, temps pris par le plugin, paquets envoyés, erreurs.
 #   /shcargaison reload                 Relit config.yml, messages.yml et emplacements.yml.
 #
@@ -39,7 +45,7 @@
 #   shcargaison.fusee                   Utiliser une fusée de Cargaison (tous les joueurs).
 #   shcargaison.bypass                  Ouvrir sans délai entre deux caisses, et en créatif.
 #   shcargaison.admin                   Toutes les sous-commandes de /shcargaison.
-#   shcargaison.admin.<sous-commande>   start, stop, edit, lots, flare, statue, info, reload.
+#   shcargaison.admin.<sous-commande>   start, stop, edit, lots, flare, statue, theme, info, reload.
 #
 # Placeholders (PlaceholderAPI) :
 #   %shcargaison_actif%                 oui pendant une Cargaison (pause entre deux vagues comprise), non sinon.
@@ -60,7 +66,7 @@
 #   %shcargaison_participations%        Cargaisons où le joueur a ouvert au moins une caisse.
 #
 # Journal (SHLogs, dossier SHCargaison) : caisses (chaque caisse ouverte et ses lots), vagues (début, fin, podium),
-# fusees (fusées données et utilisées), admin (départs, arrêts, emplacements, statue, rechargements).
+# fusees (fusées données et utilisées), admin (départs, arrêts, emplacements, statue, thèmes, rechargements).
 #
 # Unités : distances en blocs ; durées avec leur unité (500ms, 3s, 2.5s, 5m, 1h, 1m30s) ; angles en degrés. Sons : nom du
 # jeu, volume et hauteur (block.barrel.open 1 1), vide = pas de son. Particules : nom du jeu sans réglage en plus. Les
@@ -160,13 +166,20 @@ types:
 #                     la liste. /shcargaison lots donne la chance qui en sort.
 #     ligne           Ligne du gain dans le message (sans la puce) ; vide quand une commande écrit déjà la sienne
 #                     (clés de SHCrates, eco give...).
+#     total           Facultatif : ce que le lot ajoute à la somme des gains, à la fin de la Cargaison (section somme). Le nombre
+#                     se met entre accolades, et les lots au même texte s'additionnent : « &a+{2500} SHCoins &7en chèques »,
+#                     « &f+{1} Spawner{s} ». Pour un gain que l'autre plugin plafonne ou multiplie, un placeholder à la
+#                     place du nombre : le plugin compte de combien il a monté (« &b+{%monplugin_points%} Points »).
+#                     Sans total : la ligne du lot, additionnée (3 fois « +32 Blocs » font « +96 Blocs »).
+#     monnaie         Facultatif, true : sa ligne à lui, en premier, dans la somme (les autres gains se suivent sur une ligne).
+#                     Dans ligne et total, {s} et {x} ne s'écrivent qu'au pluriel : « +1 Seau{x} de lave ».
 #     commandes       Commandes lancées par la console.
 #     objets          Objets donnés : « MATERIAU nombre », dans l'inventaire, ce qui ne tient pas est posé sur le joueur, à son nom.
 #     sauf-permission Si le joueur a cette permission, il reçoit le lot « sinon » à la place (rien sans sinon).
 #     du, au          Dates (2026-12-01) entre lesquelles le lot peut sortir, comprises. Sans elles : toujours.
 #   Les gains d'une caisse s'affichent dans l'ordre de la liste : mettre les monnaies d'abord, puis les objets.
 #
-# Modèles (caisses.<sorte>.modele, chute.parachute) : une liste de displays. Chaque élément prend :
+# Modèles (caisses.<sorte>.modele, themes, chute.parachute) : une liste de displays. Chaque élément prend :
 #   objet | tete | bloc  Un objet du jeu (GOLD_NUGGET), une tête (valeur base64 de sa texture, ou l'adresse
 #                        http://textures.minecraft.net/texture/...), ou un bloc (white_wool). Un seul des trois.
 #                        tete: lanceur = le visage du joueur qui a lancé la Cargaison (rien quand c'est le serveur).
@@ -222,12 +235,13 @@ caisses:
           - "EMERALD 2"
       diamant:
         poids: 5
-        ligne: "&b+1 Diamant"
+        ligne: "&b+1 Diamant{s}"
         objets:
           - "DIAMOND 1"
       niveaux:
         poids: 15
         ligne: "&a+5 niveaux d'expérience"
+        monnaie: true
         commandes:
           - "experience add {joueur} 5 levels"
   rare:
@@ -268,24 +282,58 @@ caisses:
     lots:
       diamants:
         poids: 30
-        ligne: "&b+3 Diamants"
+        ligne: "&b+3 Diamant{s}"
         objets:
           - "DIAMOND 3"
       pomme:
         poids: 10
-        ligne: "&d+1 Pomme dorée enchantée"
+        ligne: "&d+1 Pomme{s} dorée{s} enchantée{s}"
         objets:
           - "ENCHANTED_GOLDEN_APPLE 1"
       netherite:
         poids: 5
-        ligne: "&8+1 Lingot de netherite"
+        ligne: "&8+1 Lingot{s} de netherite"
         objets:
           - "NETHERITE_INGOT 1"
       niveaux:
         poids: 30
         ligne: "&a+15 niveaux d'expérience"
+        monnaie: true
         commandes:
           - "experience add {joueur} 15 levels"
+
+# Les thèmes des fêtes, un bloc par thème, au nom de votre choix (minuscules, chiffres et tirets). /shcargaison theme <nom> en
+# allume un, /shcargaison theme aucun l'éteint. Il reste allumé après un redémarrage. Un thème change l'allure des caisses, pas
+# leurs lots, leur taille, leur contour lumineux ni leur ouverture. Dans un thème, une liste de displays par sorte de caisse (son
+# nom dans caisses), écrite comme son modele : garder ses dimensions, la zone à cliquer ne change pas. Une sorte absente garde
+# son allure de tous les jours. Une caisse déjà tombée garde la sienne : le thème vaut à partir du largage suivant.
+themes:
+  cadeau:
+    ordinaire:
+      - bloc: red_wool
+        taille:
+          x: 0.9
+          y: 0.9
+          z: 0.9
+        decalage:
+          x: -0.45
+          y: 0
+          z: -0.45
+      - bloc: yellow_wool
+        taille:
+          x: 0.94
+          y: 0.94
+          z: 0.2
+        decalage:
+          x: -0.47
+          y: 0
+          z: -0.1
+
+# La somme des gains de chaque joueur, à la fin de la Cargaison, toutes vagues comprises (messages.yml, fin.gains) : d'abord les
+# lots « monnaie: true », une ligne chacun, puis les autres à la suite, ceux qui ont un « total » en premier.
+somme:
+  # Temps entre le podium et la somme, pour lire le podium
+  delai: 3s
 
 chute:
   # Hauteur d'où tombent les caisses, au-dessus de leur emplacement ; 0 : elles apparaissent posées

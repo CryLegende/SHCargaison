@@ -5,6 +5,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -12,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -24,7 +26,9 @@ public final class SHCargaison extends JavaPlugin {
     private Joueurs joueurs = new Joueurs();
     private Moteur moteur;
     private Fusees fusees;
-    private Ecriture ecritureEmplacements, ecritureJoueurs;
+    private Ecriture ecritureEmplacements, ecritureJoueurs, ecritureEtat;
+    /** Le nom du thème en cours (etat.yml), vide sans thème. Changé sur le fil principal. */
+    private volatile String theme = "";
     /** Pourquoi rien n'est affiché, quand le serveur n'expose pas ce qu'il faut ; null si tout va bien. */
     private String panne;
     private boolean papi;
@@ -47,6 +51,8 @@ public final class SHCargaison extends JavaPlugin {
             if (j.exists()) {
                 joueurs = Joueurs.lire(lire("joueurs.yml"));
             }
+            theme = lireTheme();
+            verifierTheme();
         } catch (RuntimeException | IOException e) {
             getLogger().severe("Configuration invalide, SHCargaison s'arrête : " + e.getMessage());
             getServer().getPluginManager().disablePlugin(this);
@@ -54,6 +60,7 @@ public final class SHCargaison extends JavaPlugin {
         }
         ecritureEmplacements = new Ecriture(new File(getDataFolder(), "emplacements.yml").toPath());
         ecritureJoueurs = new Ecriture(new File(getDataFolder(), "joueurs.yml").toPath());
+        ecritureEtat = new Ecriture(new File(getDataFolder(), "etat.yml").toPath());
         boolean premier = !new File(getDataFolder(), "joueurs.yml").exists();
         if (premier) {
             // les commandes du premier démarrage, une fois les placeholders du plugin enregistrés
@@ -91,7 +98,46 @@ public final class SHCargaison extends JavaPlugin {
             ((Expansion) expansion).register();
         }
         getLogger().info(emplacements.nombre() + " emplacement(s) de caisse, statue " + (emplacements.statue() == null ? "non placée" : "placée")
-                + ", " + joueurs.nombre() + " joueur(s) dans les statistiques" + (moteur.pont.gestes() ? "" : ", statue sans gestes (serveur)") + ".");
+                + ", " + joueurs.nombre() + " joueur(s) dans les statistiques, " + (theme() == null ? "aucun thème" : "thème " + theme().id())
+                + (moteur.pont.gestes() ? "" : ", statue sans gestes (serveur)") + ".");
+    }
+
+    /** Le nom gardé dans etat.yml ; absent ou illisible, aucun thème. */
+    private String lireTheme() {
+        if (!new File(getDataFolder(), "etat.yml").exists()) {
+            return "";
+        }
+        try {
+            return lire("etat.yml").getString("theme", "").trim();
+        } catch (IllegalArgumentException e) {
+            getLogger().warning(e.getMessage() + " : aucun thème en cours.");
+            return "";
+        }
+    }
+
+    /** Dit dans la console que le thème en cours a été retiré de config.yml. */
+    private void verifierTheme() {
+        if (!theme.isEmpty() && theme() == null) {
+            getLogger().warning("Le thème en cours « " + theme + " » n'est plus dans config.yml (themes) : caisses normales.");
+        }
+    }
+
+    /** Le thème en cours, null sans thème ou quand il n'est plus dans config.yml. */
+    Reglages.Theme theme() {
+        return theme.isEmpty() ? null : reglages.theme(theme);
+    }
+
+    /** Le nom du thème en cours, vide sans thème. */
+    String nomTheme() {
+        return theme;
+    }
+
+    /** Habille les prochaines caisses de ce thème, ou leur rend leur allure (vide) ; gardé après un redémarrage. Fil principal. */
+    void habiller(String id) {
+        theme = id;
+        ecritureEtat.demander("# Écrit par SHCargaison. Le thème se change avec /shcargaison theme.\ntheme: '" + id.replace("'", "''") + "'\n",
+                e -> getLogger().warning("etat.yml n'a pas pu être écrit : " + e.getMessage()));
+        moteur.habiller();
     }
 
     /** emplacements.yml ; sans lui, il naît vide. */
@@ -118,6 +164,9 @@ public final class SHCargaison extends JavaPlugin {
         }
         if (ecritureEmplacements != null) {
             ecritureEmplacements.fermer();
+        }
+        if (ecritureEtat != null) {
+            ecritureEtat.fermer();
         }
     }
 
@@ -146,6 +195,7 @@ public final class SHCargaison extends JavaPlugin {
             reglages = r;
             textes = t;
             emplacements = e;
+            verifierTheme();
             if (moteur != null) {
                 moteur.appliquer();
             }
@@ -171,6 +221,9 @@ public final class SHCargaison extends JavaPlugin {
             t.envoyer(sender, "admin.info-cout", "moyenne", String.format(Locale.FRENCH, "%.1f", c[0]), "pire", String.format(Locale.FRENCH, "%.0f", c[1]),
                     "par-joueur", connectes == 0 ? "0" : String.format(Locale.FRENCH, "%.2f", c[0] / connectes),
                     "paquets", String.format(Locale.FRENCH, "%.0f", c[2]));
+            if (theme() != null) {
+                t.envoyer(sender, "admin.info-theme", "theme", theme().id());
+            }
             if (moteur.erreurs() > 0) {
                 t.envoyer(sender, "admin.info-erreurs", "erreurs", Integer.toString(moteur.erreurs()));
             }
@@ -220,14 +273,25 @@ public final class SHCargaison extends JavaPlugin {
     }
 
     /**
-     * config.yml : les options nouvelles du jar y sont ajoutées (jamais les types, caisses et fusées d'exemple), puis le
-     * fichier est relu tel quel ; une option qui manque encore prend la valeur du jar.
+     * config.yml : les options nouvelles du jar y sont ajoutées (jamais les types, caisses, thèmes et fusées d'exemple), puis
+     * le fichier est relu tel quel ; une option qui manque encore prend la valeur du jar.
      */
     private Reglages lireReglages() {
-        charger("config.yml", "types", "caisses", "fusees");
+        charger("config.yml", "types", "caisses", "themes", "fusees");
         Reglages r = Reglages.lire(lire("config.yml"), defauts("config.yml"),
                 avertissement -> getLogger().warning("config.yml, " + avertissement + "."));
         Reglages.verifierBlocs(r);
+        List<String> horsSomme = new ArrayList<>();
+        for (Reglages.Sorte s : r.sortes()) {
+            for (Lot l : s.lots()) {
+                if (l.somme() == null) {
+                    horsSomme.add(s.id() + "." + l.id());
+                }
+            }
+        }
+        if (!horsSomme.isEmpty()) {
+            getLogger().warning("config.yml, lots sans « ligne » ni « total », absents de la somme des gains à la fin : " + String.join(", ", horsSomme) + ".");
+        }
         return r;
     }
 
@@ -260,6 +324,11 @@ public final class SHCargaison extends JavaPlugin {
     private YamlConfiguration defauts(String nom) {
         InputStream flux = getResource(nom);
         return flux == null ? new YamlConfiguration() : YamlConfiguration.loadConfiguration(new InputStreamReader(flux, StandardCharsets.UTF_8));
+    }
+
+    /** Ce que vaut en ce moment un placeholder qui rend un nombre, pour ce joueur ; 0 sans PlaceholderAPI, ou s'il rend autre chose. */
+    long nombre(Player joueur, String placeholder) {
+        return papi ? Papi.nombre(joueur, placeholder) : 0;
     }
 
     Reglages reglages() {

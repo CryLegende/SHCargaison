@@ -67,7 +67,7 @@ class ReglagesTest {
         YamlConfiguration m = jar("messages.yml");
         for (String cle : new String[] {"debut.serveur", "debut.joueur", "titre.debut.titre", "titre.vague.sous-titre", "vague-finie",
                 "revelation", "arret", "fin.tous", "fin.podium-1", "fin.podium-2", "fin.podium-3", "fin.aucun", "fin.perso", "fin.meilleur",
-                "fin.premier", "fin.suffixe", "caisse.titre", "caisse.puce", "caisse.delai", "caisse.prise", "caisse.une-seule",
+                "fin.premier", "fin.suffixe", "fin.gains", "fin.gains-entre", "caisse.titre", "caisse.puce", "caisse.delai", "caisse.prise", "caisse.une-seule",
                 "caisse.attente", "caisse.prete", "caisse.barre-pleine", "caisse.barre-vide", "rare.ouverture", "rare.ouverture-bedrock",
                 "rare.barre-pleine", "rare.barre-vide", "rare.maintenir", "rare.reussie", "rare.lachee", "rare.loin", "rare.coup",
                 "statue.titre", "barre.dehors", "barre.arene", "barre.arene-largage", "barre.pause",
@@ -78,7 +78,8 @@ class ReglagesTest {
                 "admin.start", "admin.attente", "admin.deja-attente", "admin.monde-absent", "admin.sans-emplacement", "admin.pas-assez",
                 "admin.stop", "admin.rien", "admin.type-inconnu", "admin.caisse-inconnue", "admin.fusee-inconnue", "admin.sans-fusee",
                 "admin.hors-ligne", "admin.fusee-donnee", "admin.statue", "admin.joueur-seulement", "admin.arrete", "admin.arrete-raison",
-                "admin.reload-ok", "admin.reload-erreur", "admin.ecriture", "admin.info", "admin.info-calme", "admin.info-sans-statue",
+                "admin.theme-actif", "admin.theme-aucun", "admin.theme-autre", "admin.theme-etat", "admin.theme-liste", "admin.theme-vide",
+                "admin.theme-inconnu", "admin.info-theme", "admin.reload-ok", "admin.reload-erreur", "admin.ecriture", "admin.info", "admin.info-calme", "admin.info-sans-statue",
                 "admin.info-cout", "admin.info-erreurs", "admin.lots-titre", "admin.lots-ligne", "admin.lots-ligne-hors", "mots.caisse",
                 "mots.caisses", "mots.joueur", "mots.joueurs", "caisse.source-lanceur"}) {
             assertTrue(m.contains(cle), "messages.yml : « " + cle + " » manque");
@@ -177,5 +178,59 @@ class ReglagesTest {
         assertEquals("shchristmaspresents flocons {joueur} 5 cargaison", l.commandes().get(0));
         assertEquals(16, l.objets().get(0).nombre());
         assertEquals(java.time.LocalDate.of(2027, 1, 4), l.au());
+    }
+
+    @Test
+    void lesThemesNeViennentQueDuFichierDuServeur() throws Exception {
+        assertTrue(Reglages.lire(new YamlConfiguration(), jar("config.yml")).themes().isEmpty(), "celui du jar n'est qu'un exemple");
+        assertEquals(60, Reglages.lire(new YamlConfiguration(), jar("config.yml")).delaiSomme());
+        Reglages r = lire("""
+                themes:
+                  Noel:
+                    ordinaire:
+                      - tete: http://textures.minecraft.net/texture/aa
+                        transformation: NONE
+                        taille: 1.5
+                      - bloc: red_wool
+                  vide:
+                    rare: []
+                """);
+        assertEquals(java.util.List.of("Noel", "vide"), java.util.List.copyOf(r.themes().keySet()));
+        Reglages.Theme noel = r.theme("noel");
+        assertEquals("Noel", noel.id());
+        assertEquals(2, noel.modeles().get("ordinaire").size());
+        assertEquals(1.5f, noel.modeles().get("ordinaire").get(0).tx(), 1e-6);
+        assertEquals(null, noel.modeles().get("rare"), "une sorte sans modèle garde son allure");
+        assertTrue(r.theme("vide").modeles().isEmpty());
+        assertEquals(null, r.theme("paques"));
+        // rien d'autre n'a changé : la caisse normale garde son modèle
+        assertEquals(2, r.sortes().get(0).modele().size());
+    }
+
+    @Test
+    void unThemeFauxEstNomme() throws Exception {
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> lire("themes:\n  aucun:\n    rare: []\n")).getMessage().contains("themes.aucun"));
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> lire("themes:\n  noel:\n    rare:\n      - taille: 2\n")).getMessage()
+                .contains("themes.noel.rare[1]"));
+        java.util.List<String> dits = new java.util.ArrayList<>();
+        YamlConfiguration f = new YamlConfiguration();
+        f.loadFromString("themes:\n  noel:\n    geante:\n      - bloc: red_wool\n");
+        Reglages r = Reglages.lire(f, jar("config.yml"), dits::add);
+        assertTrue(r.theme("noel").modeles().isEmpty());
+        assertEquals(1, dits.size());
+        assertTrue(dits.get(0).contains("themes.noel.geante"));
+    }
+
+    @Test
+    void unLotDitCeQuIlAjoute() throws Exception {
+        String lot = "caisses:\n  c:\n    part: 100\n    nom: C\n    lots-par-caisse: 1\n    ouverture: 0s\n    faisceau: false\n    modele:\n      - bloc: stone\n    lots:\n      a:\n        poids: 1\n";
+        Lot a = lire(lot + "        ligne: \"&b+1 Chèque de &f2 500 SHCoins\"\n        total: \"&a+{2500} SHCoins\"\n        monnaie: true\n").sortes().get(0).lots().get(0);
+        assertEquals(2500, a.somme().nombre());
+        assertTrue(a.somme().monnaie());
+        assertEquals("&b+1 Chèque de &f2 500 SHCoins", a.ligne());
+        assertEquals("&f+1 Seau de lave", lire(lot + "        ligne: \"&f+1 Seau{x} de lave\"\n").sortes().get(0).lots().get(0).ligne());
+        assertEquals(null, lire(lot).sortes().get(0).lots().get(0).somme());
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> lire(lot + "        total: \"&a+2500 SHCoins\"\n")).getMessage()
+                .contains("caisses.c.lots.a.total"));
     }
 }

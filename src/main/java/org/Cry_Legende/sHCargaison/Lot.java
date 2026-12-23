@@ -17,9 +17,10 @@ import java.util.List;
  * @param du             premier jour où le lot peut sortir, ou null
  * @param au             dernier jour où le lot peut sortir, ou null
  * @param rang           place du lot dans la config : les gains d'une caisse s'affichent dans cet ordre
+ * @param somme          ce qu'il ajoute à la somme des gains, à la fin de la Cargaison ; null : il n'y est pas
  */
 record Lot(String id, double poids, String ligne, List<String> commandes, List<Objet> objets, String saufPermission, String sinon,
-           LocalDate du, LocalDate au, int rang) {
+           LocalDate du, LocalDate au, int rang, Somme.Part somme) {
 
     record Objet(Material materiau, int nombre) {
     }

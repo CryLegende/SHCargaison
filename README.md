@@ -41,7 +41,18 @@ Utilisé sur : **Opale**.
 - **Révélation** : après le dernier largage, quand il ne reste que `revelation` caisses, elles s'illuminent : faisceau,
   contour doré vu à travers les murs, et elles se voient de plus loin (`distance-revelation`).
 - **Fin** : le podium à tout le serveur, une ligne à chaque joueur qui a ouvert une caisse (combien, quelle place), la
-  récompense du meilleur collecteur (`meilleur-collecteur`) et les commandes de `resultats` pour les 3 premiers.
+  récompense du meilleur collecteur (`meilleur-collecteur`) et les commandes de `resultats` pour les 3 premiers. Quelques
+  secondes après (`somme.delai`), chacun lit la somme de ses gains, toutes vagues comprises.
+- **Somme des gains** : « +41 500 SHCoins en chèques », « +2 Spawners, +3 LuckyBlocks, +96 Blocs d'herbe ». Un lot dit ce
+  qu'il ajoute par `total` (le nombre entre accolades : `"&a+{2500} SHCoins &7en chèques"`), et les lots au même texte
+  s'additionnent ; sans `total`, sa ligne sert de texte. Les lots `monnaie: true` ont chacun leur ligne, en premier ; les autres
+  se suivent sur des lignes coupées à la largeur du chat. Quand un autre plugin plafonne ou multiplie un gain, un placeholder à
+  la place du nombre (`"&b+{%monplugin_points%} Points"`) fait compter ce que le joueur a vraiment reçu. `{s}` et `{x}` ne
+  s'écrivent qu'au pluriel.
+- **Thèmes** : `/shcargaison theme <nom>` habille les caisses d'un thème de la section `themes`, qui donne un modèle à chaque sorte
+  de caisse ; une sorte sans modèle garde le sien. Lots, taille, contour, faisceau et ouverture ne changent pas. Le thème vaut dès
+  le largage suivant, une caisse déjà tombée garde son allure. Il reste après un redémarrage. Une fête l'allume et l'éteint par
+  deux commandes : `/shcargaison theme aucun <nom>` n'éteint que ce thème-là, pour ne rien enlever à celle qui vient d'ouvrir.
 - **Lots** : chaque caisse tire `lots-par-caisse` lots différents, au poids : un lot de poids 20 sort deux fois plus
   qu'un lot de poids 10, où qu'il soit dans la liste. `/shcargaison lots` donne la vraie chance de chaque lot d'être
   dans une caisse. Un lot peut avoir des dates (`du`, `au`), et se remplacer par un autre pour qui a déjà une permission
@@ -106,6 +117,8 @@ Sous-commandes de `/shcargaison` :
 | `lots [caisse]` | `shcargaison.admin.lots` | La vraie chance de chaque lot. |
 | `flare <joueur> [fusee] [nombre]` | `shcargaison.admin.flare` | Donne des fusées de Cargaison. |
 | `statue` | `shcargaison.admin.statue` | Place la statue du lanceur là où on est, tournée comme on regarde. |
+| `theme [nom]` | `shcargaison.admin.theme` | Habille les caisses d'un thème de `config.yml` ; sans nom, dit lequel est en cours. |
+| `theme aucun [nom]` | `shcargaison.admin.theme` | Rend leur allure aux caisses ; avec un nom, seulement si c'est le thème en cours. |
 | `info` | `shcargaison.admin.info` | État, temps pris par tick, paquets envoyés, erreurs. |
 | `reload` | `shcargaison.admin.reload` | Relit config.yml, messages.yml et emplacements.yml. |
 
@@ -123,6 +136,7 @@ Sous-commandes de `/shcargaison` :
 | `shcargaison.admin.lots` | Voir la vraie chance de chaque lot. | `op` |
 | `shcargaison.admin.flare` | Donner des fusées de Cargaison. | `op` |
 | `shcargaison.admin.statue` | Placer la statue du lanceur. | `op` |
+| `shcargaison.admin.theme` | Habiller les caisses d'un thème. | `op` |
 | `shcargaison.admin.info` | Voir l'état et le temps pris par le plugin. | `op` |
 | `shcargaison.admin.reload` | Recharger config.yml, messages.yml et emplacements.yml. | `op` |
 
@@ -132,13 +146,14 @@ Fichiers par défaut, avec des valeurs d'exemple. Cliquez sur un fichier pour l'
 
 <pre>
 plugins/SHCargaison/
-├── <a href="src/main/resources/config.yml">config.yml</a>   types de Cargaison, sortes de caisses et leurs lots, chute et parachute, ouverture, faisceaux, affichage, statue, fusées, sons, particules, éditeur
+├── <a href="src/main/resources/config.yml">config.yml</a>   types de Cargaison, sortes de caisses et leurs lots, thèmes, somme des gains, chute et parachute, ouverture, faisceaux, affichage, statue, fusées, sons, particules, éditeur
 ├── <a href="src/main/resources/messages.yml">messages.yml</a>   tous les textes, avec [/commande] cliquable et les placeholders de PlaceholderAPI
 ├── emplacements.yml   les emplacements des caisses et de la statue, écrit par l'éditeur
-└── joueurs.yml   les statistiques, écrit par le plugin hors du fil principal
+├── joueurs.yml   les statistiques, écrit par le plugin hors du fil principal
+└── etat.yml   le thème en cours, écrit par le plugin
 </pre>
 
-Chaque réglage de `config.yml` est expliqué dans le fichier. Au premier démarrage, quand `joueurs.yml` n'existe pas encore, le plugin lance les commandes de `premier-demarrage` (vide par défaut).
+Chaque réglage de `config.yml` est expliqué dans le fichier. Le jar donne un thème d'exemple, `cadeau` ; il ne s'ajoute jamais seul au fichier du serveur. Au premier démarrage, quand `joueurs.yml` n'existe pas encore, le plugin lance les commandes de `premier-demarrage` (vide par défaut).
 
 ## Compilation
 
