@@ -1,6 +1,6 @@
 package org.Cry_Legende.sHCargaison;
 
-import me.clip.placeholderapi.PlaceholderAPI;
+import org.Cry_Legende.socle.Variables;
 import org.bukkit.entity.Player;
 
 /** Remplace les placeholders de PlaceholderAPI dans un texte. Cette classe n'est chargée que si PlaceholderAPI est là. */
@@ -10,7 +10,7 @@ final class Papi {
     }
 
     static String remplir(Player joueur, String texte) {
-        return PlaceholderAPI.setPlaceholders(joueur, texte);
+        return Variables.remplacer(joueur, texte);
     }
 
     /** Un placeholder qui rend un nombre entier (espaces permis) ; 0 s'il rend autre chose. */
