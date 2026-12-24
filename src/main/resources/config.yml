@@ -113,7 +113,7 @@ types:
     titre: true
     meilleur-collecteur:
       - "give {joueur} diamond 1"
-    resultats: []
+    resultats:
   double:
     nom: "Double Cargaison"
     vagues: 2
@@ -131,7 +131,7 @@ types:
     titre: true
     meilleur-collecteur:
       - "give {joueur} diamond 1"
-    resultats: []
+    resultats:
   mini:
     nom: "Mini Cargaison"
     vagues: 1
@@ -147,8 +147,8 @@ types:
     premier-largage: 2
     joueurs-minimum: 8
     titre: false
-    meilleur-collecteur: []
-    resultats: []
+    meilleur-collecteur:
+    resultats:
 
 # Les sortes de caisses. Chaque sorte prend :
 #   part              % des caisses de chaque vague, arrondi ; la première sorte prend ce qui reste.
@@ -511,7 +511,7 @@ editeur:
 
 # Commandes lancées une seule fois par la console, au tout premier démarrage du plugin (quand joueurs.yml n'existe pas
 # encore), dix secondes après : créer un classement, par exemple. Vide : rien.
-premier-demarrage: []
+premier-demarrage:
 
 # Les thèmes des fêtes, un bloc par thème, au nom de votre choix (minuscules, chiffres et tirets). /shcargaison theme <nom> en
 # allume un, /shcargaison theme aucun l'éteint. Il reste allumé après un redémarrage. Un thème change l'allure des caisses, pas
