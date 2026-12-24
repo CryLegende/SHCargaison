@@ -180,6 +180,40 @@ class ReglagesTest {
         assertEquals(java.time.LocalDate.of(2027, 1, 4), l.au());
     }
 
+    /** « Vide : rien », même pour un type ou un lot qui porte le nom d'un exemple du jar. */
+    @Test
+    void uneOptionLaisseeVideNeReprendPasLExempleDuJar() throws Exception {
+        Reglages r = lire("""
+                types:
+                  cargaison:
+                    nom: "Cargaison"
+                    meilleur-collecteur:
+                  mini:
+                    nom: "Mini Cargaison"
+                caisses:
+                  ordinaire:
+                    part: 100
+                    nom: "Cargaison"
+                    lots-par-caisse: 1
+                    ouverture: 0s
+                    faisceau: false
+                    modele:
+                      - objet: CHEST
+                    lots:
+                      niveaux:
+                        poids: 1
+                        objets:
+                          - "DIRT 1"
+                """);
+        assertTrue(r.type("cargaison").meilleurCollecteur().isEmpty());
+        // ce que le type ne dit pas du tout reste celui du jar
+        assertEquals(6000, r.type("cargaison").duree());
+        Lot l = r.sorte("ordinaire").lots().get(0);
+        assertTrue(l.commandes().isEmpty(), "pas les niveaux d'expérience du jar en plus");
+        assertEquals("", l.ligne());
+        assertEquals(null, l.somme());
+    }
+
     @Test
     void lesThemesNeViennentQueDuFichierDuServeur() throws Exception {
         assertTrue(Reglages.lire(new YamlConfiguration(), jar("config.yml")).themes().isEmpty(), "celui du jar n'est qu'un exemple");

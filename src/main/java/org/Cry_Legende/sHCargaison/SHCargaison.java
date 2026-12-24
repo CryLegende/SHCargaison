@@ -260,7 +260,7 @@ public final class SHCargaison extends JavaPlugin {
      * le fichier est relu tel quel ; une option qui manque encore prend la valeur du jar.
      */
     private Reglages lireReglages() {
-        charger("config.yml", "types", "caisses", "themes", "fusees");
+        charger("config.yml", Reglages.CONTENUS);
         Reglages r = Reglages.lire(lire("config.yml"), defauts("config.yml"),
                 avertissement -> getLogger().warning("config.yml, " + avertissement + "."));
         Reglages.verifierBlocs(r);

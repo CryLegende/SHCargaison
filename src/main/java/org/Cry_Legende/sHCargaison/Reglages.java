@@ -30,6 +30,9 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
     /** Le mot de /shcargaison theme qui retire le thème. */
     static final String SANS_THEME = "aucun";
 
+    /** Les sections que le serveur remplit à sa façon : dans le jar, ce ne sont que des exemples. */
+    static final String[] CONTENUS = {"types", "caisses", "themes", "fusees"};
+
     /**
      * Un type de Cargaison, lancé par /shcargaison start &lt;type&gt; ou par une fusée. Les caisses d'une vague suivent les
      * joueurs de l'arène : « parJoueurMin » à « parJoueurMax » caisses pour chacun (tiré une fois par vague), entre
@@ -565,9 +568,19 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
             return s == null ? List.of() : new ArrayList<>(s.getKeys(false));
         }
 
+        /**
+         * Une option facultative vide ou absente, dans un type, une caisse, un lot ou une fusée écrits par le serveur : elle veut
+         * dire « rien », même quand un exemple du jar porte le même nom et en a une.
+         */
+        private boolean laisseeVide(String cle) {
+            int parent = cle.lastIndexOf('.');
+            return parent > 0 && List.of(CONTENUS).contains(cle.substring(0, cle.indexOf('.'))) && !fichier.contains(cle)
+                    && fichier.contains(cle.substring(0, parent));
+        }
+
         /** Vrai ou faux, faux quand la clé manque. */
         boolean boolFacultatif(String cle) {
-            return fichier.contains(cle) ? bool(cle) : Boolean.TRUE.equals(defauts.get(cle));
+            return fichier.contains(cle) ? bool(cle) : !laisseeVide(cle) && Boolean.TRUE.equals(defauts.get(cle));
         }
 
         boolean bool(String cle) {
@@ -642,7 +655,7 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
         /** Un texte qui peut manquer : vide alors. */
         String texteFacultatif(String cle) {
             Object v = fichier.get(cle);
-            if (v == null && !fichier.contains(cle)) {
+            if (v == null && !fichier.contains(cle) && !laisseeVide(cle)) {
                 v = defauts.get(cle);
             }
             return v == null ? "" : String.valueOf(v);
@@ -678,7 +691,7 @@ record Reglages(String monde, Map<String, Type> types, List<Sorte> sortes, Chute
         /** Une liste de textes qui peut être vide, et alors écrite sans rien après les deux points. */
         List<String> textesFacultatifs(String cle) {
             List<String> out = new ArrayList<>();
-            for (Object o : listeFacultative(cle)) {
+            for (Object o : laisseeVide(cle) ? List.of() : listeFacultative(cle)) {
                 out.add(String.valueOf(o));
             }
             return out;
