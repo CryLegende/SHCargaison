@@ -4,9 +4,8 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextReplacementConfig;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
-import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.title.Title;
+import org.Cry_Legende.socle.Couleurs;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
@@ -28,8 +27,6 @@ import java.util.regex.Pattern;
  */
 final class Textes {
 
-    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder()
-            .character('&').hexCharacter('#').hexColors().build();
     private static final Pattern COMMANDE = Pattern.compile("\\[(/[^\\[\\]]+)]");
 
     private final YamlConfiguration fichier;
@@ -40,10 +37,6 @@ final class Textes {
     private final Title.Times temps;
     /** Envoie un même message à tous les joueurs d'un coup (le moteur), ou null : un par un. */
     private java.util.function.Consumer<Component> diffuseur;
-
-    Textes(YamlConfiguration fichier, boolean papi) {
-        this(fichier, papi, new Reglages.Titres(250, 2500, 600));
-    }
 
     /** « titres » : les durées des titres (config.yml, affichage.titres). */
     Textes(YamlConfiguration fichier, boolean papi, Reglages.Titres titres) {
@@ -203,8 +196,8 @@ final class Textes {
                 // le texte part tel quel
             }
         }
-        source = source.replace("\\n", "\n").replace('§', '&');
-        Component c = LEGACY.deserialize(source);
+        source = source.replace("\\n", "\n");
+        Component c = Couleurs.composant(source);
         if (source.indexOf('[') < 0) {
             return c;
         }
@@ -213,7 +206,7 @@ final class Textes {
             b.clickEvent(ClickEvent.runCommand(commande));
             String survol = survols.getOrDefault(commande.toLowerCase(Locale.ROOT), survolDefaut);
             if (!survol.isEmpty()) {
-                b.hoverEvent(HoverEvent.showText(LEGACY.deserialize(survol.replace("\\n", "\n").replace("{commande}", commande))));
+                b.hoverEvent(HoverEvent.showText(simple(survol.replace("{commande}", commande))));
             }
             return b;
         }).build());
@@ -221,12 +214,12 @@ final class Textes {
 
     /** Un texte sans placeholders ni clic (étiquettes, noms d'objets). */
     static Component simple(String texte) {
-        return LEGACY.deserialize(texte.replace("\\n", "\n"));
+        return Couleurs.composant(texte.replace("\\n", "\n"));
     }
 
     /** Le nom ou une ligne d'un objet : le jeu les écrit en italique si on ne dit rien. */
     static Component objet(String texte) {
-        return LEGACY.deserialize(texte).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+        return Couleurs.droit(texte);
     }
 
     /** Le texte sans ses codes de couleur, pour les journaux. */
