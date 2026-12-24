@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHCargaison;
 
+import org.Cry_Legende.socle.FichierConfig;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;

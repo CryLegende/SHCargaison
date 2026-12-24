@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHCargaison;
 
+import org.Cry_Legende.socle.NomsJeu;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Material;
