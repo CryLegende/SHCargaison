@@ -167,10 +167,6 @@ final class Moteur implements Listener {
         return c == null ? 0 : c.caisses;
     }
 
-    boolean actif() {
-        return evenement != null;
-    }
-
     long tick() {
         return tick;
     }
@@ -546,7 +542,7 @@ final class Moteur implements Listener {
         Reglages.Theme theme = plugin.theme();
         String habit = theme == null ? "" : theme.id();
         for (int i = 0; i < places.size(); i++) {
-            e.caisses.add(new Caisse(prochainRang++, places.get(i), sortes.get(i), e.largages, 90f * hasard.nextInt(4), habit));
+            e.caisses.add(new Caisse(prochainRang++, places.get(i), sortes.get(i), 90f * hasard.nextInt(4), habit));
         }
         e.larguees += places.size();
         e.largages++;
@@ -1337,7 +1333,6 @@ final class Moteur implements Listener {
                 }
             }
             // partie de chez tout le monde : elle sort de la vague (sans effet si la vague a changé)
-            c.parti = true;
             e.caisses.remove(c);
         });
         World monde = p.getWorld();

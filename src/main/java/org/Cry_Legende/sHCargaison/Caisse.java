@@ -14,8 +14,6 @@ final class Caisse {
     final int rang;
     final Emplacements.Place place;
     final Reglages.Sorte sorte;
-    /** Largage où elle tombe (0 = le premier). */
-    final int largage;
     /** Centre du bloc, pieds de la caisse. */
     final double x, y, z;
     /** Le sens de la caisse, un quart de tour au hasard : l'avant ne regarde pas partout du même côté. */
@@ -40,16 +38,13 @@ final class Caisse {
     boolean sansMaintien;
     /** Secondes d'ouverture déjà sonnées. */
     int pas;
-    /** Retirée de chez tout le monde : elle sort de la vague. */
-    boolean parti;
     /** Le faisceau de révélation a été ajouté (dernières caisses). */
     boolean revelee;
 
-    Caisse(int rang, Emplacements.Place place, Reglages.Sorte sorte, int largage, float yaw, String theme) {
+    Caisse(int rang, Emplacements.Place place, Reglages.Sorte sorte, float yaw, String theme) {
         this.rang = rang;
         this.place = place;
         this.sorte = sorte;
-        this.largage = largage;
         this.x = place.x() + 0.5;
         this.y = place.y();
         this.z = place.z() + 0.5;

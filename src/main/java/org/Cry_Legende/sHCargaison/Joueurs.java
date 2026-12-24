@@ -84,7 +84,6 @@ final class Joueurs {
         });
     }
 
-
     static Joueurs lire(YamlConfiguration f) {
         Joueurs j = new Joueurs();
         ConfigurationSection a = f.getConfigurationSection("en-attente");

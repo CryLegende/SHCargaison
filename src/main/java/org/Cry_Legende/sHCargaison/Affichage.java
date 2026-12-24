@@ -96,7 +96,6 @@ final class Affichage {
         return pont.apparition(handle, id, uuid, x, y, z, yaw);
     }
 
-
     /** Tout ce qui distingue l'entité d'une entité neuve, en un paquet (null s'il n'y a rien). */
     Object donnees() {
         return pont.donnees(id, pont.valeurs(handle));
@@ -110,10 +109,6 @@ final class Affichage {
     /** Oublie ce qui a changé jusqu'ici : déjà compris dans un paquet fait autrement. */
     void oublierChangements() {
         pont.changements(handle);
-    }
-
-    Object retrait() {
-        return pont.retrait(id);
     }
 
     /**

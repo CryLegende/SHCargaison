@@ -23,7 +23,7 @@ final class Statue {
     private final Pont pont;
     private final Affichage corps, texte;
     final double x, y, z;
-    private final float yaw, taille;
+    private final float yaw;
     private final Object ajout, donnees, attributs, equipement, texteAjout, texteDonnees, retrait;
     private int pas;
     /** Le sens où elle regarde en ce moment, en degrés : elle tourne d'un huitième de tour à chaque refrain. */
@@ -37,7 +37,6 @@ final class Statue {
         this.z = ou.z();
         this.yaw = ou.yaw();
         this.sens = ou.yaw();
-        this.taille = taille;
         corps = Affichage.mannequin(pont, monde, x, y, z);
         Mannequin m = corps.mannequin();
         m.setProfile(ResolvableProfile.resolvableProfile(profil));
@@ -159,7 +158,6 @@ final class Statue {
         double dx = x - px, dy = y - py, dz = z - pz;
         return dx * dx + dy * dy + dz * dz;
     }
-
 
     /** Cache la ligne de description que le jeu écrit sous un mannequin (« NPC »), si le serveur sait le faire. */
     private static void cacherDescription(Object handle) {
