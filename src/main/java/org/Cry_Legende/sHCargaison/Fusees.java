@@ -67,12 +67,12 @@ final class Fusees implements Listener {
         return new ItemStack(Material.FIREWORK_ROCKET);
     }
 
-    /** Le type de fusée de cet objet, ou null s'il n'en est pas une. */
+    /**
+     * Le type de fusée de cet objet, ou null s'il n'en est pas une. Demandé à chaque clic de chaque joueur : la marque se lit
+     * sans copier la description de l'objet.
+     */
     String id(ItemStack objet) {
-        if (objet == null || objet.isEmpty() || !objet.hasItemMeta()) {
-            return null;
-        }
-        return objet.getItemMeta().getPersistentDataContainer().get(cle, PersistentDataType.STRING);
+        return objet == null || objet.isEmpty() ? null : objet.getPersistentDataContainer().get(cle, PersistentDataType.STRING);
     }
 
     ItemStack outil() {
@@ -88,8 +88,7 @@ final class Fusees implements Listener {
     }
 
     boolean estOutil(ItemStack objet) {
-        return objet != null && !objet.isEmpty() && objet.hasItemMeta()
-                && objet.getItemMeta().getPersistentDataContainer().has(cleOutil, PersistentDataType.BYTE);
+        return objet != null && !objet.isEmpty() && objet.getPersistentDataContainer().has(cleOutil, PersistentDataType.BYTE);
     }
 
     List<String> types() {
