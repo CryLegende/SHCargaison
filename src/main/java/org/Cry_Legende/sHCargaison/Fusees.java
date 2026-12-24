@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHCargaison;
 
+import io.papermc.paper.event.entity.EntityLoadCrossbowEvent;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
@@ -10,6 +11,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockDispenseEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -131,6 +133,15 @@ final class Fusees implements Listener {
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onDistributeur(BlockDispenseEvent e) {
         if (id(e.getItem()) != null) {
+            e.setCancelled(true);
+        }
+    }
+
+    /** Une arbalète non plus : elle prend pour projectile ce que le joueur tient dans l'une ou l'autre main. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onArbalete(EntityLoadCrossbowEvent e) {
+        EntityEquipment mains = e.getEntity().getEquipment();
+        if (mains != null && (id(mains.getItemInMainHand()) != null || id(mains.getItemInOffHand()) != null)) {
             e.setCancelled(true);
         }
     }
