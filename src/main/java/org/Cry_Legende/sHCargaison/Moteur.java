@@ -346,7 +346,7 @@ final class Moteur implements Listener {
             return Depart.PAS_ASSEZ_DE_JOUEURS;
         }
         PlayerProfile profil = lanceur == null ? null : lanceur.getPlayerProfile();
-        Evenement e = new Evenement(type, lanceur == null ? null : lanceur.getUniqueId(), lanceur == null ? null : lanceur.getName(), profil);
+        Evenement e = new Evenement(type, lanceur == null ? null : lanceur.getName(), profil);
         evenement = e;
         if (lanceur != null && plugin.emplacements().statue() != null) {
             try {

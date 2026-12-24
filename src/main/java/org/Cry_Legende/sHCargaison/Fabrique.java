@@ -385,8 +385,7 @@ final class Fabrique {
 
     /**
      * La base du faisceau, juste au-dessus de l'étiquette de la caisse (la plus haute des deux pour une caisse rare :
-     * la sienne ou celle de l'ouverture). Parti du haut de la caisse, il traversait le texte et le cachait
-     * (Cargaison du 28 novembre 2026).
+     * la sienne ou celle de l'ouverture). Parti du haut de la caisse, il traverserait le texte et le cacherait.
      */
     private double departFaisceau(Reglages.Sorte s, String nomLanceur) {
         int n = lignes(s, nomLanceur).size();

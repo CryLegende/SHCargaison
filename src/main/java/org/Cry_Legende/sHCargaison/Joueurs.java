@@ -84,9 +84,6 @@ final class Joueurs {
         });
     }
 
-    void poser(UUID id, Fiche f) {
-        fiches.put(id, f);
-    }
 
     static Joueurs lire(YamlConfiguration f) {
         Joueurs j = new Joueurs();

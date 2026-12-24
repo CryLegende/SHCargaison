@@ -11,7 +11,6 @@ import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Shulker;
 import org.bukkit.entity.TextDisplay;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -97,11 +96,6 @@ final class Affichage {
         return pont.apparition(handle, id, uuid, x, y, z, yaw);
     }
 
-    /** Tout ce qui distingue l'entité d'une entité neuve, sans l'objet d'un display : [données, objet], chacun null si vide. */
-    Object[] donneesEtObjet() {
-        List<?>[] deux = pont.separer(pont.valeurs(handle));
-        return new Object[] {pont.donnees(id, deux[0]), pont.donnees(id, deux[1])};
-    }
 
     /** Tout ce qui distingue l'entité d'une entité neuve, en un paquet (null s'il n'y a rien). */
     Object donnees() {

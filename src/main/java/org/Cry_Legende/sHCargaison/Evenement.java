@@ -29,10 +29,8 @@ final class Evenement {
     }
 
     final Reglages.Type type;
-    final UUID lanceur;
     final String nomLanceur;
     final PlayerProfile profilLanceur;
-    final long debutMs;
 
     int vague;
     boolean pause;
@@ -62,16 +60,10 @@ final class Evenement {
     final Map<UUID, Compte> comptes = new ConcurrentHashMap<>();
     int ouvertes, rares;
 
-    Evenement(Reglages.Type type, UUID lanceur, String nomLanceur, PlayerProfile profilLanceur) {
+    Evenement(Reglages.Type type, String nomLanceur, PlayerProfile profilLanceur) {
         this.type = type;
-        this.lanceur = lanceur;
         this.nomLanceur = nomLanceur;
         this.profilLanceur = profilLanceur;
-        this.debutMs = System.currentTimeMillis();
-    }
-
-    boolean parUnJoueur() {
-        return lanceur != null;
     }
 
     /** Les caisses de la vague pas encore ouvertes, celles des largages à venir comprises. */

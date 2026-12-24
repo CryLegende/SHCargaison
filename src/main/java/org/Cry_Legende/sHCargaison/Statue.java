@@ -160,9 +160,6 @@ final class Statue {
         return dx * dx + dy * dy + dz * dz;
     }
 
-    float taille() {
-        return taille;
-    }
 
     /** Cache la ligne de description que le jeu écrit sous un mannequin (« NPC »), si le serveur sait le faire. */
     private static void cacherDescription(Object handle) {
