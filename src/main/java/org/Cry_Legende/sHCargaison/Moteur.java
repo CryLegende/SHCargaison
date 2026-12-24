@@ -116,7 +116,8 @@ final class Moteur implements Listener {
     private int prochainRang;
     private final Editeur editeur;
     private Fabrique fabrique;
-    private Evenement evenement;
+    /** La Cargaison en cours, ou null. Changée sur le fil principal, lue aussi par PlaceholderAPI depuis d'autres fils. */
+    private volatile Evenement evenement;
     private Statue statue;
     private Attente attente;
     private long departAttente = -1;
