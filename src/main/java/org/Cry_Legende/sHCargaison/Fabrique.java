@@ -1,7 +1,7 @@
 package org.Cry_Legende.sHCargaison;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
-import com.destroystokyo.paper.profile.ProfileProperty;
+import org.Cry_Legende.socle.Tetes;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Material;
@@ -22,9 +22,7 @@ import org.bukkit.util.Transformation;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -483,13 +481,7 @@ final class Fabrique {
     /** Un objet du jeu, éventuellement avec son modèle, ou une tête à texture quand « tete » n'est pas vide. */
     static ItemStack objet(Material materiau, String tete, String modele) {
         if (tete != null && !tete.isEmpty()) {
-            ItemStack t = new ItemStack(Material.PLAYER_HEAD);
-            SkullMeta meta = (SkullMeta) t.getItemMeta();
-            PlayerProfile profil = Bukkit.createProfile(UUID.nameUUIDFromBytes(tete.getBytes(StandardCharsets.UTF_8)), "SHCargaison");
-            profil.setProperty(new ProfileProperty("textures", texture(tete)));
-            meta.setPlayerProfile(profil);
-            t.setItemMeta(meta);
-            return t;
+            return Tetes.objet(tete);
         }
         ItemStack objet = new ItemStack(materiau);
         if (modele != null && !modele.isEmpty()) {
@@ -498,14 +490,5 @@ final class Fabrique {
             objet.setItemMeta(meta);
         }
         return objet;
-    }
-
-    /** La valeur d'une texture : celle que donne un site de têtes, ou l'adresse de l'image qu'on met dans la valeur. */
-    static String texture(String t) {
-        if (t.startsWith("http://") || t.startsWith("https://")) {
-            String json = "{\"textures\":{\"SKIN\":{\"url\":\"" + t + "\"}}}";
-            return Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
-        }
-        return t;
     }
 }

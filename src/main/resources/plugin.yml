@@ -7,6 +7,7 @@ description: La Cargaison, des caisses qui tombent du ciel dans l'arène, affich
 softdepend:
   - PlaceholderAPI
   - SHLogs
+  - SHSkins
 
 commands:
   cargaison:
