@@ -1,6 +1,7 @@
 package org.Cry_Legende.sHCargaison;
 
 import org.Cry_Legende.socle.FichierConfig;
+import org.Cry_Legende.socle.Rideau;
 import org.Cry_Legende.socle.Socle;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
@@ -39,6 +40,8 @@ public final class SHCargaison extends JavaPlugin {
     @Override
     public void onEnable() {
         Socle.demarrer(this);
+        // ce que montre le plugin n'est plus dessiné derrière un mur
+        Rideau.tirer(this);
         papi = getServer().getPluginManager().isPluginEnabled("PlaceholderAPI");
         try {
             for (String fichier : List.of("config.yml", "messages.yml")) {
